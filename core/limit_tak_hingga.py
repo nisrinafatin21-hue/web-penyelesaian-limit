@@ -1,5 +1,6 @@
 """Solver dan generator langkah penyelesaian untuk Limit Fungsi di Tak Hingga."""
 
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import sympy as sp
@@ -14,6 +15,40 @@ def _buat_langkah(judul: str, penjelasan: str, rumus_latex: str) -> Dict[str, st
         "penjelasan": penjelasan,
         "rumus_latex": rumus_latex,
     }
+
+
+def _teks_expr(expr: sp.Expr) -> str:
+    """Format ekspresi ringkas untuk teks penjelasan (bukan LaTeX)."""
+    return str(expr).replace("**", "^").replace("*", "·")
+
+
+def _latex_ke_teks(teks: str) -> str:
+    """Mengubah LaTeX sederhana keluaran _latex_bagi_pangkat ke teks yang mudah dibaca."""
+    hasil = teks.replace(r"\left", "").replace(r"\right", "")
+    hasil = re.sub(r"\^\{([^{}]+)\}", r"^\1", hasil)
+    hasil = re.sub(r"\\frac\{(\d+)\}\{([^{}]+)\}", r"\1/\2", hasil)
+    hasil = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"(\1)/\2", hasil)
+
+    bagian: List[str] = []
+    i = 0
+    while i < len(hasil):
+        if hasil.startswith(r"\sqrt{", i):
+            awal = i + len(r"\sqrt{")
+            kedalaman = 1
+            j = awal
+            while j < len(hasil) and kedalaman > 0:
+                if hasil[j] == "{":
+                    kedalaman += 1
+                elif hasil[j] == "}":
+                    kedalaman -= 1
+                j += 1
+            isi = hasil[awal : j - 1] if kedalaman == 0 else hasil[awal:]
+            bagian.append("sqrt(" + isi + ")")
+            i = j
+        else:
+            bagian.append(hasil[i])
+            i += 1
+    return "".join(bagian).replace(r"\infty", "∞").replace("{", "").replace("}", "")
 
 
 def _format_batas(val: sp.Expr) -> Tuple[str, str]:
@@ -200,12 +235,13 @@ def _derajat_efektif_akar(expr: sp.Expr, var: sp.Symbol) -> Optional[sp.Rational
     return max_deg
 
 
-def _ekstrak_dua_suku_akar(
+def _ekstrak_kelompok_akar(
     expr: sp.Expr, var: sp.Symbol, titik: sp.Expr
 ) -> Optional[Tuple[sp.Expr, sp.Expr, sp.Expr]]:
     """
-    Memisahkan konstanta dari bentuk A - B (dengan A -> +∞ dan B -> +∞ saat var -> titik)
-    yang minimal satu sukunya berupa akar kuadrat dan A² - B² bebas akar.
+    Memisahkan konstanta dari bentuk A - B (suku A → +∞, suku B → +∞ saat var → titik)
+    dengan minimal satu suku akar kuadrat dan A² - B² bebas akar.
+    Mendukung dua suku atau lebih pada masing-masing kelompok.
     Mengembalikan (a, b, konstanta).
     """
     if not isinstance(expr, sp.Add):
@@ -240,12 +276,31 @@ def _ekstrak_dua_suku_akar(
     if not (_mengandung_akar(a) or _mengandung_akar(b)):
         return None
 
-    # Pastikan hasil A^2 - B^2 benar-benar bebas akar (tidak gagal pada 3 suku akar)
     num_raw = sp.expand(a**2 - b**2)
     if _mengandung_akar(num_raw):
         return None
 
     return a, b, konst
+
+
+def _aturan_tanda_akar(
+    var: sp.Symbol, titik: sp.Expr, p: sp.Rational
+) -> Tuple[str, str]:
+    pembagi_latex = sp.latex(var**p)
+    pembagi_teks = _teks_expr(var**p)
+    p_is_odd = p.is_integer and int(p) % 2 == 1
+    if titik is -sp.oo and p_is_odd:
+        penjelasan = (
+            f"Karena {var} → −∞ (bernilai negatif), berlaku √({_teks_expr(var**(2*p))}) "
+            f"= |{pembagi_teks}| = −{pembagi_teks}. Saat membagi suku akar dengan "
+            f"{pembagi_teks}, muncul tanda negatif di depan akar."
+        )
+        return pembagi_latex, penjelasan
+    penjelasan = (
+        f"Karena {var} → {_format_batas(titik)[1]}, berlaku √({_teks_expr(var**(2*p))}) "
+        f"= |{pembagi_teks}| = {pembagi_teks}."
+    )
+    return pembagi_latex, penjelasan
 
 
 def _langkah_rasionalisasi(
@@ -255,124 +310,185 @@ def _langkah_rasionalisasi(
     hasil_akhir: sp.Expr,
     hasil_latex: str,
 ) -> Optional[List[Dict[str, str]]]:
-    """Menyusun langkah perkalian sekawan untuk bentuk tak tentu ∞ - ∞ yang memuat akar."""
-    pasangan = _ekstrak_dua_suku_akar(expr, var, titik)
+    """Menyusun langkah rasionalisasi sekawan per tahap untuk bentuk ∞ - ∞."""
+    pasangan = _ekstrak_kelompok_akar(expr, var, titik)
     if pasangan is None:
         return None
 
     a, b, konst = pasangan
     var_latex = sp.latex(var)
     titik_latex = sp.latex(titik)
-
+    soal_latex = rf"\lim_{{{var_latex} \to {titik_latex}}} \left({sp.latex(expr)}\right)"
     bentuk_awal = _format_jumlah_selisih(a, b, "-")
     sekawan_expr = a + b
     sekawan_latex = _format_jumlah_selisih(a, b, "+")
+    a_sq = sp.expand(a**2)
+    b_sq = sp.expand(b**2)
     num_raw = sp.expand(a**2 - b**2)
-
-    penjelasan_ident = (
-        f"Saat {var} → {titik_latex}, kedua suku membesar dengan tanda berlawanan sehingga "
-        f"membentuk bentuk tak tentu ∞ − ∞ (A = {sp.latex(a)} dan B = {sp.latex(b)})."
-    )
-    if konst != 0:
-        penjelasan_ident += (
-            f" Pisahkan konstanta {sp.latex(konst)} terlebih dahulu menggunakan sifat linearitas limit: "
-            f"lim (f({var}) + c) = lim f({var}) + c."
-        )
 
     langkah: List[Dict[str, str]] = [
         _buat_langkah(
-            "Identifikasi bentuk tak tentu ∞ − ∞",
-            penjelasan_ident,
-            rf"\lim_{{{var_latex} \to {titik_latex}}} \left({bentuk_awal}\right) \longrightarrow \infty - \infty",
+            "Tulis soal dan arah pendekatan",
+            f"Kita mencari limit saat {var} → {_format_batas(titik)[1]}. "
+            "Kedua kelompok suku membesar tanpa batas (menuju +∞) sehingga selisihnya "
+            "membentuk tak tentu ∞ − ∞; langsung substitusi tidak memungkinkan.",
+            soal_latex,
         ),
         _buat_langkah(
-            "Kalikan dengan bentuk sekawan",
-            "Kalikan pembilang dan penyebut dengan sekawan (A + B), lalu gunakan identitas (A − B)(A + B) = A² − B².",
-            rf"\lim_{{{var_latex} \to {titik_latex}}} "
-            rf"\left({bentuk_awal}\right) \cdot \frac{{{sekawan_latex}}}{{{sekawan_latex}}} "
-            rf"= \lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num_raw)}}}{{{sekawan_latex}}}",
+            "Tentukan kelompok A dan B",
+            f"Kelompok positif A = {_teks_expr(a)} dan kelompok negatif B = {_teks_expr(b)}, "
+            "sehingga soal dapat ditulis sebagai A − B.",
+            rf"A - B = {bentuk_awal}",
         ),
     ]
 
-    deg_num_info = _derajat_dominan_polinomial(num_raw, var)
-    deg_den = _derajat_efektif_akar(sekawan_expr, var)
-    lim_bagian_akar = (
-        sp.simplify(hasil_akhir - konst)
-        if hasil_akhir not in (sp.oo, -sp.oo, sp.nan, sp.zoo)
-        else hasil_akhir
-    )
-    lim_bag_latex, _ = _format_hasil(lim_bagian_akar)
-
-    # Kasus pembilang konstan (mis. sqrt(x+1) - sqrt(x) -> 1 / (sqrt(x+1) + sqrt(x)))
-    if deg_num_info is not None and deg_num_info[0] == 0:
-        lim_bagian_akar = sp.Integer(0)
-        lim_bag_latex = "0"
+    if konst != 0:
         langkah.append(
             _buat_langkah(
-                "Evaluasi limit konstanta dibagi tak hingga",
-                f"Pembilang bernilai konstan ({sp.latex(num_raw)}), sedangkan penyebut membesar menuju +∞ "
-                f"saat {var} → {titik_latex}, sehingga berlaku sifat k/∞ = 0.",
-                rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num_raw)}}}{{{sekawan_latex}}} = 0",
+                "Pisahkan konstanta terlebih dahulu",
+                f"Ada suku konstanta {_teks_expr(konst)} yang tidak ikut membesar. "
+                "Pisahkan dengan sifat linearitas limit, lalu hitung bagian A − B dahulu: "
+                "lim (f + c) = lim f + c.",
+                rf"{soal_latex} = \lim_{{{var_latex} \to {titik_latex}}} \left({bentuk_awal}\right) "
+                rf"+ {sp.latex(konst)}",
             )
+        )
+
+    langkah.extend(
+        [
+            _buat_langkah(
+                "Hitung kuadrat A",
+                f"Kuadratkan seluruh kelompok A = {_teks_expr(a)} dan susun ulang hasilnya.",
+                rf"A^2 = {sp.latex(a_sq)}",
+            ),
+            _buat_langkah(
+                "Hitung kuadrat B",
+                f"Kuadratkan seluruh kelompok B = {_teks_expr(b)} dan susun ulang hasilnya.",
+                rf"B^2 = {sp.latex(b_sq)}",
+            ),
+            _buat_langkah(
+                "Kurangkan A² − B² agar akar hilang",
+                "Selisih kuadrat menghilangkan bagian akar sehingga pembilang menjadi ekspresi polinomial.",
+                rf"A^2 - B^2 = {_teks_expr(a_sq)} - ({_teks_expr(b_sq)}) = {sp.latex(num_raw)}",
+            ),
+            _buat_langkah(
+                "Kalikan pembilang dan penyebut dengan sekawan (A + B)",
+                "Gunakan identitas (A − B)(A + B) = A² − B². "
+                "Penyebut menjadi A + B yang tetap memuat akar.",
+                rf"{bentuk_awal} \cdot \frac{{{sekawan_latex}}}{{{sekawan_latex}}} "
+                rf"= \frac{{{sp.latex(num_raw)}}}{{{sekawan_latex}}}",
+            ),
+        ]
+    )
+
+    deg_num_info = _derajat_dominan_polinomial(num_raw, var)
+    deg_den = _derajat_efektif_akar(sekawan_expr, var)
+    try:
+        lim_bagian_akar = (
+            sp.simplify(hasil_akhir - konst)
+            if hasil_akhir not in (sp.oo, -sp.oo, sp.nan, sp.zoo)
+            else hasil_akhir
+        )
+    except Exception:
+        lim_bagian_akar = hasil_akhir
+    lim_bag_latex, lim_bag_teks = _format_hasil(lim_bagian_akar)
+
+    p = (
+        deg_den
+        if (deg_den is not None and deg_den > 0)
+        else (sp.Rational(deg_num_info[0]) if deg_num_info else None)
+    )
+    hasil_num = _latex_bagi_pangkat(num_raw, var, p, titik) if p is not None else None
+    hasil_den = _latex_bagi_pangkat(sekawan_expr, var, p, titik) if p is not None else None
+
+    if deg_num_info is not None and deg_num_info[0] == 0 and p is not None and hasil_num and hasil_den:
+        langkah.extend(
+            [
+                _buat_langkah(
+                    "Tentukan pembagi pangkat dominan",
+                    f"Pembilang sudah berupa konstanta {_teks_expr(num_raw)}, sedangkan penyebut "
+                    f"membesar tanpa batas. Kita tetap bagi dengan {_teks_expr(var**p)} untuk melihat bentuknya.",
+                    rf"\frac{{{sp.latex(num_raw)}}}{{{sekawan_latex}}}",
+                ),
+                _buat_langkah(
+                    "Bandingkan konstanta dengan penyebut yang membesar",
+                    f"Pembilang tetap {_teks_expr(num_raw)} sedangkan penyebut menuju tak hingga, "
+                    "sehingga berlaku sifat k/∞ = 0.",
+                    rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num_raw)}}}{{{sekawan_latex}}} = 0",
+                ),
+            ]
+        )
+    elif p is not None and hasil_num is not None and hasil_den is not None:
+        pembagi_latex, aturan_tanda = _aturan_tanda_akar(var, titik, p)
+        pembagi_teks = _teks_expr(var**p)
+        num_bagi_l, num_sub_l = hasil_num
+        den_bagi_l, den_sub_l = hasil_den
+        num_bagi_t, den_bagi_t = _latex_ke_teks(num_bagi_l), _latex_ke_teks(den_bagi_l)
+        num_sub_t, den_sub_t = _latex_ke_teks(num_sub_l), _latex_ke_teks(den_sub_l)
+
+        langkah.extend(
+            [
+                _buat_langkah(
+                    "Pilih pangkat dominan sebagai pembagi",
+                    f"Pangkat dominan pada penyebut A + B adalah {pembagi_teks}. "
+                    f"Kita akan membagi pembilang dan penyebut dengan {pembagi_teks}.",
+                    rf"\text{{pembagi}} = {pembagi_latex}",
+                ),
+                _buat_langkah(
+                    "Ingat aturan akar terhadap tanda variabel",
+                    aturan_tanda,
+                    rf"\sqrt{{{_teks_expr(var**(2*p))}}} = \left|{pembagi_latex}\right|",
+                ),
+                _buat_langkah(
+                    "Bagi pembilang dengan pangkat dominan",
+                    f"Bagikan {pembagi_teks} ke setiap suku pembilang: "
+                    f"diperoleh {num_bagi_t}.",
+                    rf"\frac{{{sp.latex(num_raw)}}}{{{pembagi_latex}}} = {num_bagi_l}",
+                ),
+                _buat_langkah(
+                    "Bagi penyebut (A + B) dengan pangkat dominan",
+                    f"Keluarkan faktor dominan dari tiap akar pada A + B, lalu bagi dengan "
+                    f"{pembagi_teks}: diperoleh {den_bagi_t}.",
+                    rf"\frac{{{sekawan_latex}}}{{{pembagi_latex}}} = {den_bagi_l}",
+                ),
+                _buat_langkah(
+                    "Tuliskan pecahan setelah pembagian",
+                    "Gabungkan kedua hasil pembagian di atas menjadi satu pecahan yang lebih sederhana.",
+                    rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{num_bagi_l}}}{{{den_bagi_l}}}",
+                ),
+                _buat_langkah(
+                    "Ingat sifat k/xⁿ → 0 saat menuju tak hingga",
+                    f"Untuk setiap pangkat n > 0, berlaku lim({var} → {_format_batas(titik)[1]}) "
+                    f"k/{var}ⁿ = 0 karena penyebut membesar tanpa batas.",
+                    rf"\lim_{{{var_latex} \to {_format_batas(titik)[0]}}} \frac{{k}}{{{var_latex}^n}} = 0 \quad (n > 0)",
+                ),
+                _buat_langkah(
+                    "Substitusikan nol pada pembilang hasil bagi",
+                    f"Setiap suku berbentuk k/{var}ⁿ diganti 0, sehingga pembilang menjadi {num_sub_t}.",
+                    rf"{num_bagi_l} \longrightarrow {num_sub_l}",
+                ),
+                _buat_langkah(
+                    "Substitusikan nol pada penyebut hasil bagi",
+                    f"Lakukan hal yang sama pada penyebut sehingga menjadi {den_sub_t}.",
+                    rf"{den_bagi_l} \longrightarrow {den_sub_l}",
+                ),
+                _buat_langkah(
+                    "Hitung limit bagian akar",
+                    f"Bagi {num_sub_t} dengan {den_sub_t} sehingga diperoleh {lim_bag_teks}.",
+                    rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} = {lim_bag_latex}",
+                ),
+            ]
         )
     else:
-        p = (
-            deg_den
-            if (deg_den is not None and deg_den > 0)
-            else (sp.Rational(deg_num_info[0]) if deg_num_info else None)
+        langkah.append(
+            _buat_langkah(
+                "Bagi dengan pangkat dominan dan evaluasi",
+                f"Keluarkan faktor dominan dari akar, bagi pembilang dan penyebut, lalu gunakan "
+                f"sifat k/{var}ⁿ → 0 saat {var} → {_format_batas(titik)[1]}.",
+                rf"\lim_{{{var_latex} \to {titik_latex}}} "
+                rf"\frac{{{sp.latex(num_raw)}}}{{{sekawan_latex}}} = {lim_bag_latex}",
+            )
         )
-        hasil_num = _latex_bagi_pangkat(num_raw, var, p, titik) if p is not None else None
-        hasil_den = _latex_bagi_pangkat(sekawan_expr, var, p, titik) if p is not None else None
-
-        if p is not None and hasil_num is not None and hasil_den is not None:
-            pembagi_latex = sp.latex(var**p)
-            p_is_odd_int = p.is_integer and int(p) % 2 == 1
-            if titik is -sp.oo and p_is_odd_int:
-                info_tanda = (
-                    f"Karena {var} → −∞ dan pangkat {pembagi_latex} ganjil (bernilai negatif), "
-                    f"berlaku √({sp.latex(var**(2*p))}) = |{pembagi_latex}| = −{pembagi_latex}, "
-                    "sehingga tanda negatif muncul di depan akar."
-                )
-            elif titik is -sp.oo:
-                info_tanda = (
-                    f"Karena pangkat {pembagi_latex} genap, nilainya tetap positif meski {var} → −∞, "
-                    f"sehingga √({sp.latex(var**(2*p))}) = {pembagi_latex}."
-                )
-            else:
-                info_tanda = (
-                    f"Karena {var} → +∞ (bernilai positif), berlaku √({sp.latex(var**(2*p))}) = {pembagi_latex}."
-                )
-
-            num_bagi_l, num_sub_l = hasil_num
-            den_bagi_l, den_sub_l = hasil_den
-            langkah.append(
-                _buat_langkah(
-                    f"Bagi pembilang dan penyebut dengan {pembagi_latex}",
-                    f"{info_tanda} Bagi setiap suku dengan pangkat dominan penyebut ({pembagi_latex}).",
-                    rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{num_bagi_l}}}{{{den_bagi_l}}}",
-                )
-            )
-
-            if deg_num_info is not None and deg_den is not None and deg_num_info[0] > deg_den:
-                alasan_sub = (
-                    f"Substitusikan setiap suku k/{var}ⁿ → 0 saat {var} → {titik_latex}. "
-                    "Penyebut menuju konstanta tak nol sedangkan pembilang membesar tanpa batas."
-                )
-                rumus_sub = rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} \longrightarrow {lim_bag_latex}"
-            else:
-                alasan_sub = (
-                    f"Substitusikan sifat lim ({var} → {titik_latex}) k/{var}ⁿ = 0 untuk setiap suku pecahan."
-                )
-                rumus_sub = rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} = {lim_bag_latex}"
-            langkah.append(_buat_langkah("Substitusi suku menuju 0", alasan_sub, rumus_sub))
-        else:
-            langkah.append(
-                _buat_langkah(
-                    "Bagi dengan pangkat dominan dan evaluasi",
-                    f"Sederhanakan dengan membagi pangkat tertinggi dari {var}, lalu substitusi suku k/{var}ⁿ → 0.",
-                    rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num_raw)}}}{{{sekawan_latex}}} = {lim_bag_latex}",
-                )
-            )
 
     if konst != 0:
         if konst.is_negative:
@@ -382,11 +498,18 @@ def _langkah_rasionalisasi(
         langkah.append(
             _buat_langkah(
                 "Gabungkan kembali konstanta",
-                f"Tambahkan kembali konstanta {sp.latex(konst)} yang dipisahkan di awal.",
+                f"Tambahkan kembali konstanta {_teks_expr(konst)} yang dipisahkan di awal.",
                 rf"{eksp_konst} = {hasil_latex}",
             )
         )
 
+    langkah.append(
+        _buat_langkah(
+            "Tulis jawaban akhir",
+            f"Nilai limit yang diperoleh adalah {_latex_ke_teks(hasil_latex)}.",
+            rf"{soal_latex} = {hasil_latex}",
+        )
+    )
     return langkah
 
 
@@ -398,7 +521,7 @@ def _langkah_pecahan_polinomial(
     hasil_akhir: sp.Expr,
     hasil_latex: str,
 ) -> Optional[List[Dict[str, str]]]:
-    """Menyusun langkah pembagian dengan pangkat tertinggi penyebut untuk pecahan polinomial."""
+    """Menyusun langkah pembagian pangkat tertinggi penyebut per tahap untuk pecahan polinomial."""
     info_num = _derajat_dominan_polinomial(num, var)
     info_den = _derajat_dominan_polinomial(den, var)
     if info_num is None or info_den is None:
@@ -411,6 +534,7 @@ def _langkah_pecahan_polinomial(
 
     var_latex = sp.latex(var)
     titik_latex = sp.latex(titik)
+    soal_latex = rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num)}}}{{{sp.latex(den)}}}"
     pembagi = var**deg_den
     pembagi_latex = sp.latex(pembagi)
 
@@ -420,48 +544,112 @@ def _langkah_pecahan_polinomial(
         return None
     num_bagi_l, num_sub_l = hasil_num
     den_bagi_l, den_sub_l = hasil_den
+    pembagi_teks = _teks_expr(pembagi)
+    num_bagi_t, den_bagi_t = _latex_ke_teks(num_bagi_l), _latex_ke_teks(den_bagi_l)
+    num_sub_t, den_sub_t = _latex_ke_teks(num_sub_l), _latex_ke_teks(den_sub_l)
 
     langkah: List[Dict[str, str]] = [
         _buat_langkah(
-            "Identifikasi derajat tertinggi pembilang dan penyebut",
-            f"Derajat pembilang adalah {deg_num} (koefisien utama {sp.latex(lc_num)}) "
-            f"dan derajat penyebut adalah {deg_den} (koefisien utama {sp.latex(lc_den)}).",
-            rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num)}}}{{{sp.latex(den)}}}",
+            "Tulis soal dan arah pendekatan",
+            f"Kita mencari limit pecahan ini saat {var} → {_format_batas(titik)[1]}. "
+            "Metode yang dipakai: bagi pembilang dan penyebut dengan pangkat tertinggi pada penyebut.",
+            soal_latex,
         ),
         _buat_langkah(
-            f"Bagi pembilang dan penyebut dengan {pembagi_latex}",
-            f"Bagi setiap suku dengan pangkat tertinggi penyebut ({pembagi_latex}), "
-            f"lalu gunakan sifat lim ({var} → {titik_latex}) k/{var}ⁿ = 0 untuk n > 0.",
+            "Tentukan pangkat tertinggi pada pembilang",
+            f"Pangkat tertinggi {var} di pembilang adalah {var}^{deg_num} "
+            f"dengan koefisien utama {_teks_expr(lc_num)}.",
+            rf"{sp.latex(num)} \sim {sp.latex(lc_num * var**deg_num)}",
+        ),
+        _buat_langkah(
+            "Tentukan pangkat tertinggi pada penyebut",
+            f"Pangkat tertinggi {var} di penyebut adalah {var}^{deg_den} "
+            f"dengan koefisien utama {_teks_expr(lc_den)}. "
+            f"Maka pembagi bersama yang dipilih adalah {pembagi_teks}.",
+            rf"{sp.latex(den)} \sim {sp.latex(lc_den * var**deg_den)}"
+            rf"\quad\Longrightarrow\quad \text{{pembagi}} = {pembagi_latex}",
+        ),
+        _buat_langkah(
+            "Tuliskan bentuk pecahan setelah memilih pembagi",
+            f"Bagikan {pembagi_teks} ke pembilang dan ke penyebut: "
+            f"bentuknya menjadi (f({var}) / {pembagi_teks}) ÷ (g({var}) / {pembagi_teks}).",
+            rf"\frac{{{sp.latex(num)} / {pembagi_latex}}}{{{sp.latex(den)} / {pembagi_latex}}}",
+        ),
+        _buat_langkah(
+            "Bagi setiap suku pada pembilang",
+            f"Setiap suku dibagi {pembagi_teks}: suku berpangkat sama menjadi konstanta, "
+            f"suku berpangkat lebih kecil menjadi pecahan k/{var}ⁿ. "
+            f"Hasilnya: {num_bagi_t}.",
+            rf"\frac{{{sp.latex(num)}}}{{{pembagi_latex}}} = {num_bagi_l}",
+        ),
+        _buat_langkah(
+            "Bagi setiap suku pada penyebut",
+            f"Lakukan pembagian yang sama pada penyebut sehingga diperoleh {den_bagi_t}.",
+            rf"\frac{{{sp.latex(den)}}}{{{pembagi_latex}}} = {den_bagi_l}",
+        ),
+        _buat_langkah(
+            "Gabungkan menjadi pecahan baru",
+            "Tuliskan kembali pembilang dan penyebut hasil pembagian sebelum substitusi.",
             rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{num_bagi_l}}}{{{den_bagi_l}}}",
+        ),
+        _buat_langkah(
+            "Ingat sifat k/xⁿ → 0 saat menuju tak hingga",
+            f"Untuk n > 0, berlaku lim({var} → {_format_batas(titik)[1]}) "
+            f"k/{var}ⁿ = 0 karena {var} membesar tanpa batas.",
+            rf"\lim_{{{var_latex} \to {_format_batas(titik)[0]}}} \frac{{k}}{{{var_latex}^n}} = 0 \quad (n > 0)",
+        ),
+        _buat_langkah(
+            "Substitusikan nol pada pembilang",
+            f"Ganti setiap suku k/{var}ⁿ dengan 0; pembilang menjadi {num_sub_t}.",
+            rf"{num_bagi_l} \longrightarrow {num_sub_l}",
+        ),
+        _buat_langkah(
+            "Substitusikan nol pada penyebut",
+            f"Ganti setiap suku k/{var}ⁿ dengan 0; penyebut menjadi {den_sub_t}.",
+            rf"{den_bagi_l} \longrightarrow {den_sub_l}",
         ),
     ]
 
     if deg_num < deg_den:
-        alasan = (
-            f"Substitusikan semua suku k/{var}ⁿ → 0. Karena derajat pembilang ({deg_num}) < derajat penyebut ({deg_den}), "
-            "pembilang menuju 0 sedangkan penyebut menuju konstanta tak nol sehingga limitnya 0."
+        langkah.append(
+            _buat_langkah(
+                "Hitung hasil limit",
+                f"Derajat pembilang ({deg_num}) lebih kecil daripada derajat penyebut ({deg_den}): "
+                f"pembilang menuju 0 sedangkan penyebut menuju {_teks_expr(lc_den)}, sehingga hasilnya 0.",
+                rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} = \frac{{0}}{{{sp.latex(lc_den)}}} = 0",
+            )
         )
-        rumus_akhir = rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} = \frac{{0}}{{{sp.latex(lc_den)}}} = 0"
     elif deg_num == deg_den:
         rasio_latex = rf"\frac{{{sp.latex(lc_num)}}}{{{sp.latex(lc_den)}}}"
         alasan = (
-            f"Substitusikan semua suku k/{var}ⁿ → 0. Karena derajat pembilang ({deg_num}) = derajat penyebut ({deg_den}), "
-            "hasil limit merupakan perbandingan koefisien pangkat tertingginya."
+            f"Derajat pembilang ({deg_num}) sama dengan derajat penyebut ({deg_den}), "
+            f"sehingga hasilnya perbandingan koefisien utama {_teks_expr(lc_num)} / {_teks_expr(lc_den)} "
+            f"= {_latex_ke_teks(hasil_latex)}."
         )
-        if rasio_latex == hasil_latex:
-            rumus_akhir = rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} = {hasil_latex}"
-        else:
-            rumus_akhir = rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} = {rasio_latex} = {hasil_latex}"
+        rumus_akhir = (
+            rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} = {hasil_latex}"
+            if rasio_latex == hasil_latex
+            else rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} = {rasio_latex} = {hasil_latex}"
+        )
+        langkah.append(_buat_langkah("Hitung hasil limit", alasan, rumus_akhir))
     else:
         suku_dom = sp.simplify(lc_num / lc_den) * var**(deg_num - deg_den)
         alasan = (
-            f"Substitusikan semua suku k/{var}ⁿ → 0. Penyebut menuju konstanta tak nol ({sp.latex(lc_den)}), "
-            f"sedangkan pembilang masih memuat suku dominan {sp.latex(lc_num * var**(deg_num - deg_den))} "
-            f"sehingga nilainya mengikuti {sp.latex(suku_dom)} saat {var} → {titik_latex}."
+            f"Derajat pembilang ({deg_num}) lebih besar daripada derajat penyebut ({deg_den}). "
+            f"Penyebut menjadi {_teks_expr(lc_den)} (konstanta tak nol), sedangkan pembilang "
+            f"masih memuat suku dominan {_teks_expr(lc_num * var**(deg_num - deg_den))}. "
+            f"Maka perilakunya mengikuti {_teks_expr(suku_dom)} → {_latex_ke_teks(hasil_latex)}."
         )
         rumus_akhir = rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} \sim {sp.latex(suku_dom)} \longrightarrow {hasil_latex}"
+        langkah.append(_buat_langkah("Hitung hasil limit", alasan, rumus_akhir))
 
-    langkah.append(_buat_langkah("Substitusi dan simpulkan hasil limit", alasan, rumus_akhir))
+    langkah.append(
+        _buat_langkah(
+            "Tulis jawaban akhir",
+            f"Nilai limit yang diperoleh adalah {_latex_ke_teks(hasil_latex)}.",
+            rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num)}}}{{{sp.latex(den)}}} = {hasil_latex}",
+        )
+    )
     return langkah
 
 
@@ -472,12 +660,13 @@ def _langkah_pecahan_akar(
     titik: sp.Expr,
     hasil_latex: str,
 ) -> Optional[List[Dict[str, str]]]:
-    """Menyusun langkah untuk pecahan yang memuat akar kuadrat (memperhatikan |x| saat x -> -∞)."""
+    """Menyusun langkah pecahan bermakar per tahap (memperhatikan |x| saat x -> -∞)."""
     if not (_mengandung_akar(num) or _mengandung_akar(den)):
         return None
 
     var_latex = sp.latex(var)
     titik_latex = sp.latex(titik)
+    soal_latex = rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num)}}}{{{sp.latex(den)}}}"
 
     deg_num = _derajat_efektif_akar(num, var)
     deg_den = _derajat_efektif_akar(den, var)
@@ -490,30 +679,66 @@ def _langkah_pecahan_akar(
         hasil_num = hasil_den = None
 
     if p is not None and hasil_num is not None and hasil_den is not None:
-        pembagi_latex = sp.latex(var**p)
-        p_is_odd = p.is_integer and int(p) % 2 == 1
-        if titik is -sp.oo and p_is_odd:
-            catatan_tanda = (
-                f"Saat {var} → −∞ (negatif), berlaku √({sp.latex(var**(2*p))}) = |{pembagi_latex}| = −{pembagi_latex}. "
-                f"Jadi saat membagi suku akar dengan {pembagi_latex}, muncul tanda negatif di depan akar."
-            )
-        else:
-            catatan_tanda = (
-                f"Gunakan aturan √({sp.latex(var**(2*p))}) = |{pembagi_latex}| = {pembagi_latex} "
-                f"untuk {var} → {titik_latex}, lalu bagi pembilang dan penyebut dengan {pembagi_latex}."
-            )
+        pembagi_latex, aturan_tanda = _aturan_tanda_akar(var, titik, p)
+        pembagi_teks = _teks_expr(var**p)
         num_bagi_l, num_sub_l = hasil_num
         den_bagi_l, den_sub_l = hasil_den
+        num_bagi_t, den_bagi_t = _latex_ke_teks(num_bagi_l), _latex_ke_teks(den_bagi_l)
+        num_sub_t, den_sub_t = _latex_ke_teks(num_sub_l), _latex_ke_teks(den_sub_l)
         return [
             _buat_langkah(
-                f"Identifikasi pecahan akar dan bagi dengan {pembagi_latex}",
-                catatan_tanda,
-                rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num)}}}{{{sp.latex(den)}}} "
-                rf"= \lim_{{{var_latex} \to {titik_latex}}} \frac{{{num_bagi_l}}}{{{den_bagi_l}}}",
+                "Tulis soal dan arah pendekatan",
+                f"Kita mencari limit pecahan yang memuat akar saat {var} → {_format_batas(titik)[1]}. "
+                "Metode yang dipakai: keluarkan faktor dominan dari dalam akar, lalu bagi "
+                "pembilang dan penyebut dengan pangkat tersebut.",
+                soal_latex,
             ),
             _buat_langkah(
-                "Substitusi suku menuju 0",
-                f"Substitusikan sifat lim ({var} → {titik_latex}) k/{var}ⁿ = 0 untuk setiap suku pecahan.",
+                "Tentukan pangkat dominan di dalam akar",
+                f"Pangkat dominan efektif adalah {_teks_expr(var**p)}, sehingga pembagi yang dipilih "
+                f"adalah {pembagi_teks}.",
+                rf"\text{{pembagi}} = {pembagi_latex}",
+            ),
+            _buat_langkah(
+                "Ingat aturan akar terhadap tanda variabel",
+                aturan_tanda,
+                rf"\sqrt{{{_teks_expr(var**(2*p))}}} = \left|{pembagi_latex}\right|",
+            ),
+            _buat_langkah(
+                "Bagi pembilang dengan pangkat dominan",
+                f"Keluarkan faktor dominan dari akar pada pembilang, lalu bagi dengan "
+                f"{pembagi_teks}: diperoleh {num_bagi_t}.",
+                rf"\frac{{{sp.latex(num)}}}{{{pembagi_latex}}} = {num_bagi_l}",
+            ),
+            _buat_langkah(
+                "Bagi penyebut dengan pangkat dominan",
+                f"Lakukan hal yang sama pada penyebut sehingga diperoleh {den_bagi_t}.",
+                rf"\frac{{{sp.latex(den)}}}{{{pembagi_latex}}} = {den_bagi_l}",
+            ),
+            _buat_langkah(
+                "Gabungkan menjadi pecahan baru",
+                "Tuliskan hasil pembagian pembilang dan penyebut dalam satu pecahan.",
+                rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{num_bagi_l}}}{{{den_bagi_l}}}",
+            ),
+            _buat_langkah(
+                "Ingat sifat k/xⁿ → 0 saat menuju tak hingga",
+                f"Untuk n > 0, berlaku lim({var} → {_format_batas(titik)[1]}) "
+                f"k/{var}ⁿ = 0 karena penyebut membesar tanpa batas.",
+                rf"\lim_{{{var_latex} \to {_format_batas(titik)[0]}}} \frac{{k}}{{{var_latex}^n}} = 0 \quad (n > 0)",
+            ),
+            _buat_langkah(
+                "Substitusikan nol pada pembilang",
+                f"Setiap suku k/{var}ⁿ diganti 0; pembilang menjadi {num_sub_t}.",
+                rf"{num_bagi_l} \longrightarrow {num_sub_l}",
+            ),
+            _buat_langkah(
+                "Substitusikan nol pada penyebut",
+                f"Setiap suku k/{var}ⁿ diganti 0; penyebut menjadi {den_sub_t}.",
+                rf"{den_bagi_l} \longrightarrow {den_sub_l}",
+            ),
+            _buat_langkah(
+                "Hitung dan tulis jawaban akhir",
+                f"Bagi {num_sub_t} dengan {den_sub_t} sehingga diperoleh {_latex_ke_teks(hasil_latex)}.",
                 rf"\frac{{{num_sub_l}}}{{{den_sub_l}}} = {hasil_latex}",
             ),
         ]
@@ -528,15 +753,20 @@ def _langkah_pecahan_akar(
 
     return [
         _buat_langkah(
-            "Identifikasi bentuk pecahan dengan akar",
-            catatan_tanda,
-            rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num)}}}{{{sp.latex(den)}}}",
+            "Tulis soal dan identifikasi akar",
+            f"Kita mencari limit saat {var} → {_format_batas(titik)[1]}. {catatan_tanda}",
+            soal_latex,
         ),
         _buat_langkah(
-            "Bagi dengan pangkat tertinggi dan evaluasi",
-            f"Setelah membagi pembilang dan penyebut dengan pangkat dominan, semua suku berbentuk k/{var}ⁿ "
-            f"menuju 0 saat {var} → {titik_latex}, sehingga diperoleh:",
-            rf"\lim_{{{var_latex} \to {titik_latex}}} \frac{{{sp.latex(num)}}}{{{sp.latex(den)}}} = {hasil_latex}",
+            "Bagi dengan pangkat tertinggi",
+            f"Setelah membagi pembilang dan penyebut dengan pangkat dominan, semua suku berbentuk "
+            f"k/{var}ⁿ menuju 0.",
+            rf"\frac{{{sp.latex(num)}}}{{{sp.latex(den)}}}",
+        ),
+        _buat_langkah(
+            "Tulis jawaban akhir",
+            f"Dari penyederhanaan tersebut diperoleh {_latex_ke_teks(hasil_latex)}.",
+            rf"{soal_latex} = {hasil_latex}",
         ),
     ]
 
@@ -586,15 +816,34 @@ def _langkah_trig_tak_hingga(
     soal_latex: str,
     hasil_latex: str,
 ) -> List[Dict[str, str]]:
+    var_latex = sp.latex(var)
     titik_latex = sp.latex(titik)
+    batas_teks = _format_batas(titik)[1]
 
     if isinstance(hasil_akhir, AccumBounds):
         return [
             _buat_langkah(
-                "Evaluasi perilaku osilasi",
-                f"Saat {var} → {titik_latex}, fungsi trigonometri terus berosilasi sehingga tidak menuju satu nilai tetap.",
+                "Tulis soal dan arah menuju tak hingga",
+                f"Kita mengamati {_teks_expr(expr)} saat {var} → {batas_teks}.",
+                soal_latex,
+            ),
+            _buat_langkah(
+                "Kenali sifat osilasi fungsi trigonometri",
+                "Nilai sin dan cos terus berosilasi antara −1 dan 1 tanpa pernah menetap pada satu angka "
+                "ketika argumennya membesar tanpa batas.",
+                rf"-1 \le \sin({var_latex}), \cos({var_latex}) \le 1",
+            ),
+            _buat_langkah(
+                "Tentukan rentang yang dicapai",
+                f"Fungsi bergerak di antara {_format_batas(hasil_akhir.min)[1]} "
+                f"dan {_format_batas(hasil_akhir.max)[1]}.",
+                soal_latex,
+            ),
+            _buat_langkah(
+                "Simpulkan hasil",
+                "Karena nilainya tidak menuju satu angka tetap, limit tidak ada.",
                 rf"{soal_latex} = {hasil_latex}",
-            )
+            ),
         ]
 
     if hasil_akhir == 0 and den != 1:
@@ -603,45 +852,137 @@ def _langkah_trig_tak_hingga(
             lo, hi = batas
             return [
                 _buat_langkah(
-                    "Terapkan Teorema Apit (Squeeze Theorem)",
-                    f"Pembilang terbatas pada interval [{sp.latex(lo)}, {sp.latex(hi)}], "
-                    f"sedangkan penyebut |{sp.latex(den)}| membesar tanpa batas saat {var} → {titik_latex}.",
-                    rf"\frac{{{sp.latex(lo)}}}{{|{sp.latex(den)}|}} \le \frac{{{sp.latex(num)}}}{{|{sp.latex(den)}|}} "
-                    rf"\le \frac{{{sp.latex(hi)}}}{{|{sp.latex(den)}|}}",
+                    "Tulis soal dan arah menuju tak hingga",
+                    f"Kita mencari limit saat {var} → {batas_teks}. Pembilang memuat fungsi "
+                    "trigonometri yang nilainya terbatas, jadi kita pakai Teorema Apit.",
+                    soal_latex,
                 ),
                 _buat_langkah(
-                    "Ambil limit di kedua batas",
-                    f"Saat {var} → {titik_latex}, batas kiri dan batas kanan sama-sama menuju 0, "
-                    "sehingga berdasarkan Teorema Apit limit fungsi bernilai 0.",
-                    rf"{soal_latex} = 0",
+                    "Tentukan batas pembilang",
+                    f"Karena −1 ≤ sin, cos ≤ 1, pembilang {_teks_expr(num)} dibatasi pada "
+                    f"[{_teks_expr(lo)}, {_teks_expr(hi)}].",
+                    rf"{sp.latex(lo)} \le {sp.latex(num)} \le {sp.latex(hi)}",
+                ),
+                _buat_langkah(
+                    "Bagi ketiga ruas dengan penyebut",
+                    f"Bagi ketiga ruas dengan |{_teks_expr(den)}| yang membesar tanpa batas "
+                    f"saat {var} → {batas_teks}.",
+                    rf"\frac{{{sp.latex(lo)}}}{{|{sp.latex(den)}|}} \le "
+                    rf"\frac{{{sp.latex(num)}}}{{|{sp.latex(den)}|}} \le "
+                    rf"\frac{{{sp.latex(hi)}}}{{|{sp.latex(den)}|}}",
+                ),
+                _buat_langkah(
+                    "Ambil limit batas bawah dan batas atas",
+                    f"Karena pembilang tetap sedangkan |{_teks_expr(den)}| → ∞, "
+                    f"kedua batas menuju 0 saat {var} → {batas_teks}.",
+                    rf"0 \le {soal_latex} \le 0",
+                ),
+                _buat_langkah(
+                    "Simpulkan hasil dengan Teorema Apit",
+                    "Batas bawah dan batas atas sama-sama 0, jadi fungsi diapit menuju 0.",
+                    rf"{soal_latex} = {hasil_latex}",
                 ),
             ]
+
+    if hasil_akhir in (sp.oo, -sp.oo):
+        arah_teks = "+∞" if hasil_akhir is sp.oo else "−∞"
+        return [
+            _buat_langkah(
+                "Tulis soal dan arah menuju tak hingga",
+                f"Kita mencari limit {_teks_expr(expr)} saat {var} → {batas_teks}. "
+                "Fungsi ini memuat bagian trigonometri yang terbatas ditambah bagian yang membesar tanpa batas.",
+                soal_latex,
+            ),
+            _buat_langkah(
+                "Tentukan batas bagian trigonometri",
+                "Nilai sin dan cos selalu berada di antara −1 dan 1, sehingga kontribusi bagian "
+                "trigonometri tidak melebihi batas tetap berapa pun besar variabelnya.",
+                rf"-1 \le \sin({var_latex}), \cos({var_latex}) \le 1",
+            ),
+            _buat_langkah(
+                "Bandingkan dengan suku yang membesar tanpa batas",
+                f"Bagian dominan membesar menuju {arah_teks} sedangkan gangguan trigonometri hanya "
+                f"terbatas, sehingga nilainya tidak dapat menahan pertumbuhan tersebut.",
+                rf"{sp.latex(expr)} \longrightarrow {arah_teks}",
+            ),
+            _buat_langkah(
+                "Tulis jawaban akhir",
+                f"Maka limitnya menuju {arah_teks}.",
+                rf"{soal_latex} = {hasil_latex}",
+            ),
+        ]
 
     u = sp.Symbol("u")
     expr_u = sp.simplify(expr.subs(var, 1 / u))
     if expr_u != expr and not expr_u.has(var) and _mengandung_trig(expr_u):
         arah = "0^+" if titik is sp.oo else "0^-"
+        arah_teks = "0 dari kanan (0⁺)" if titik is sp.oo else "0 dari kiri (0⁻)"
         return [
             _buat_langkah(
-                f"Lakukan substitusi u = 1/{var}",
-                f"Karena {var} → {titik_latex}, maka u = 1/{var} → {arah.replace('^', '')}. "
-                "Ubah bentuk limit ke dalam variabel u.",
+                "Tulis soal dan arah menuju tak hingga",
+                f"Kita mencari limit saat {var} → {batas_teks}.",
+                soal_latex,
+            ),
+            _buat_langkah(
+                f"Pilih substitusi u = 1/{var}",
+                f"Karena {var} → {batas_teks}, maka u = 1/{var} → {arah_teks}. "
+                "Substitusi ini mengubah limit di tak hingga menjadi limit di sekitar 0.",
+                rf"{var_latex} \to {titik_latex} \quad\Longrightarrow\quad u \to {arah}",
+            ),
+            _buat_langkah(
+                "Tulis ulang fungsi dalam variabel u",
+                f"Ganti setiap {var} dengan 1/u dan sederhanakan.",
                 rf"{soal_latex} = \lim_{{u \to {arah}}} \left({sp.latex(expr_u)}\right)",
             ),
             _buat_langkah(
-                "Evaluasi limit trigonometri standar",
-                "Gunakan sifat dasar limit trigonometri saat u → 0 untuk memperoleh hasil akhir:",
+                "Gunakan sifat dasar limit trigonometri di 0",
+                "Gunakan lim(u→0) sin(u)/u = 1, tan(u)/u = 1, serta keterbatasan sin dan cos "
+                "untuk mengevaluasi limit dalam u.",
                 rf"\lim_{{u \to {arah}}} \left({sp.latex(expr_u)}\right) = {hasil_latex}",
+            ),
+            _buat_langkah(
+                "Tulis jawaban akhir",
+                f"Nilai limit dalam u sama dengan nilai limit soal awal, yaitu {_latex_ke_teks(hasil_latex)}.",
+                rf"{soal_latex} = {hasil_latex}",
             ),
         ]
 
     return [
         _buat_langkah(
-            "Evaluasi limit fungsi trigonometri di tak hingga",
-            "Gunakan sifat keterbatasan fungsi trigonometri dan analisis simbolik untuk menentukan nilainya.",
+            "Tulis soal dan arah menuju tak hingga",
+            f"Kita mencari limit {_teks_expr(expr)} saat {var} → {batas_teks}.",
+            soal_latex,
+        ),
+        _buat_langkah(
+            "Gunakan sifat keterbatasan fungsi trigonometri",
+            "Fungsi trigonometri tetap terbatas (−1 ≤ sin, cos ≤ 1), sehingga faktor yang membesar "
+            "atau mengecil menentukan nilai limit.",
+            rf"-1 \le \sin({var_latex}), \cos({var_latex}) \le 1",
+        ),
+        _buat_langkah(
+            "Tulis jawaban akhir",
+            "Dari analisis simbolik dengan sifat keterbatasan tersebut, diperoleh hasil akhir:",
             rf"{soal_latex} = {hasil_latex}",
-        )
+        ),
     ]
+
+
+def _suku_dominan_umum(expr: sp.Expr, var: sp.Symbol) -> Optional[sp.Expr]:
+    info = _derajat_dominan_polinomial(expr, var)
+    if info is not None:
+        deg, lc = info
+        return lc * var**deg
+    if expr.is_Pow and expr.base == var:
+        return expr
+    if expr.is_Mul:
+        faktor_var = [f for f in expr.args if f.has(var)]
+        if (
+            len(faktor_var) == 1
+            and isinstance(faktor_var[0], sp.Pow)
+            and faktor_var[0].base == var
+        ):
+            return expr
+    return None
 
 
 def selesaikan_limit_tak_hingga(
@@ -694,7 +1035,6 @@ def selesaikan_limit_tak_hingga(
 
     hasil_latex, hasil_teks = _format_hasil(hasil_akhir)
 
-    # 1. Pola selisih akar (bentuk tak tentu ∞ - ∞) -> rasionalisasi sekawan
     langkah_akar_selisih = _langkah_rasionalisasi(expr, var, titik, hasil_akhir, hasil_latex)
     if langkah_akar_selisih:
         return {
@@ -707,12 +1047,10 @@ def selesaikan_limit_tak_hingga(
             "error": None,
         }
 
-    # Hindari pemfaktoran isi akar oleh sp.together jika expr sudah berupa satu pecahan
     num, den = sp.fraction(expr)
     if den == 1:
         num, den = sp.fraction(sp.together(expr))
 
-    # 2. Pola pecahan polinomial -> bagi pangkat tertinggi penyebut
     if den != 1:
         langkah_poli = _langkah_pecahan_polinomial(num, den, var, titik, hasil_akhir, hasil_latex)
         if langkah_poli:
@@ -726,7 +1064,6 @@ def selesaikan_limit_tak_hingga(
                 "error": None,
             }
 
-        # 3. Pola pecahan dengan akar (mis. sqrt(4x^2+1)/(x-3))
         langkah_pecahan_ak = _langkah_pecahan_akar(num, den, var, titik, hasil_latex)
         if langkah_pecahan_ak:
             return {
@@ -739,7 +1076,6 @@ def selesaikan_limit_tak_hingga(
                 "error": None,
             }
 
-    # 4. Kasus trigonometri di tak hingga (Teorema Apit, substitusi u = 1/x, atau osilasi)
     if _mengandung_trig(expr):
         langkah = _langkah_trig_tak_hingga(
             expr, num, den, var, titik, hasil_akhir, soal_latex, hasil_latex
@@ -754,16 +1090,43 @@ def selesaikan_limit_tak_hingga(
             "error": None,
         }
 
-    # 5. Fallback umum (polinomial tunggal, eksponensial, logaritma, bentuk e, dll.)
+    suku_dom = _suku_dominan_umum(expr, var)
+    if suku_dom is not None:
+        penjelasan_dom = (
+            f"Suku dengan pertumbuhan paling cepat saat {var} → {_format_batas(titik)[1]} "
+            f"adalah {_teks_expr(suku_dom)}; suku yang lebih kecil menjadi tidak berpengaruh "
+            "dibanding suku dominan ini."
+        )
+        rumus_dom = rf"{sp.latex(expr)} \sim {sp.latex(suku_dom)}"
+    else:
+        penjelasan_dom = (
+            f"Tentukan bagian yang pertumbuhannya paling cepat ketika {var} → {_format_batas(titik)[1]}; "
+            "bagian yang lebih lambat menjadi tidak berpengaruh dibanding bagian dominan."
+        )
+        rumus_dom = sp.latex(expr)
+
     langkah = [
         _buat_langkah(
-            "Analisis suku dominan saat menuju tak hingga",
-            f"Perhatikan suku dengan pertumbuhan paling cepat ketika {var} → {titik_latex}.",
-            rf"{soal_latex}",
+            "Tulis soal dan arah pendekatan",
+            f"Kita mencari limit saat {var} → {_format_batas(titik)[1]}. "
+            "Metode yang dipakai: analisis suku dominan.",
+            soal_latex,
         ),
         _buat_langkah(
-            "Evaluasi hasil limit",
-            "Berdasarkan penyederhanaan simbolik, diperoleh hasil akhir:",
+            "Tentukan suku yang paling dominan",
+            penjelasan_dom,
+            rumus_dom,
+        ),
+        _buat_langkah(
+            "Bandingkan laju pertumbuhan",
+            f"Karena {var} membesar tanpa batas, suku dominan menentukan nilai limit "
+            "sedangkan suku lain dapat diabaikan relatif terhadapnya.",
+            rf"\lim_{{{var_latex} \to {titik_latex}}} \left({sp.latex(expr)}\right)"
+            rf" = \lim_{{{var_latex} \to {titik_latex}}} \left({sp.latex(suku_dom) if suku_dom is not None else sp.latex(expr)}\right)",
+        ),
+        _buat_langkah(
+            "Tulis jawaban akhir",
+            f"Dari analisis suku dominan dan penyederhanaan simbolik diperoleh {_latex_ke_teks(hasil_latex)}.",
             rf"{soal_latex} = {hasil_latex}",
         ),
     ]

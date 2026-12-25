@@ -19,8 +19,7 @@
   ]);
 
   const FUNGSI_DIDUKUNG = new Set([
-    "sin", "cos", "tan", "cot", "sec", "csc",
-    "asin", "acos", "atan", "ln", "log", "exp", "abs", "sqrt",
+    "sin", "cos", "tan", "cot", "sec", "csc", "sqrt",
   ]);
 
   /* =========================================================
@@ -32,16 +31,11 @@
       { title: "Pecahan (pembilang / penyebut)", html: '<span class="pb-frac"><span>□</span><span class="pb-bar"></span><span>□</span></span>', act: "tpl", tpl: "frac" },
       { title: "Pangkat / eksponen", html: '<span class="pb-pow">□<sup>□</sup></span>', act: "tpl", tpl: "pow" },
       { title: "Akar kuadrat", html: '<span class="pb-root"><span class="pb-rad">√</span><span class="pb-over">□</span></span>', act: "tpl", tpl: "sqrt" },
-      { title: "Akar pangkat 3", html: '<span class="pb-root"><span class="pb-deg">3</span><span class="pb-rad">√</span><span class="pb-over">□</span></span>', act: "tpl", tpl: "cbrt" },
-      { title: "Akar pangkat n", html: '<span class="pb-root"><span class="pb-deg">□</span><span class="pb-rad">√</span><span class="pb-over">□</span></span>', act: "tpl", tpl: "nroot" },
       { title: "Sinus: sin(□)", html: "sin<small>□</small>", act: "fn", fn: "sin" },
       { title: "Kosinus: cos(□)", html: "cos<small>□</small>", act: "fn", fn: "cos" },
       { title: "Tangen: tan(□)", html: "tan<small>□</small>", act: "fn", fn: "tan" },
       { title: "Sinus kuadrat: sin²(□)", html: "sin²<small>□</small>", act: "trigpow", fn: "sin", power: "2" },
       { title: "Kosinus kuadrat: cos²(□)", html: "cos²<small>□</small>", act: "trigpow", fn: "cos", power: "2" },
-      { title: "Eksponensial: e^□", html: "<em>e</em><sup>□</sup>", act: "tpl", tpl: "exp" },
-      { title: "Logaritma natural: ln(□)", html: "ln<small>□</small>", act: "fn", fn: "ln" },
-      { title: "Nilai mutlak: |□|", html: "|□|", act: "tpl", tpl: "abs" },
       { title: "Tanda kurung: (□)", html: "(□)", act: "tpl", tpl: "paren" },
       { title: "Konstanta π", html: "π", act: "text", val: "pi" },
       { title: "Ubah limit menuju +∞", html: '<span class="pb-lim"><span>lim</span><small>→∞</small></span>', act: "limit", val: "oo" },
@@ -52,8 +46,6 @@
       { title: "Pangkat 3 (□³)", html: "□³", act: "powconst", exp: "3" },
       { title: "Pangkat bebas (□^□)", html: '<span class="pb-pow">□<sup>□</sup></span>', act: "tpl", tpl: "pow" },
       { title: "Akar kuadrat √□", html: '<span class="pb-root"><span class="pb-rad">√</span><span class="pb-over">□</span></span>', act: "tpl", tpl: "sqrt" },
-      { title: "Akar pangkat 3 ∛□", html: '<span class="pb-root"><span class="pb-deg">3</span><span class="pb-rad">√</span><span class="pb-over">□</span></span>', act: "tpl", tpl: "cbrt" },
-      { title: "Akar pangkat n", html: '<span class="pb-root"><span class="pb-deg">□</span><span class="pb-rad">√</span><span class="pb-over">□</span></span>', act: "tpl", tpl: "nroot" },
       { title: "Selisih dua akar: √(□) − √(□)", html: "√−√", act: "snippet", kind: "diff_sqrt" },
       { title: "Akar kuadrat polinomial √(x² + □)", html: "√x²", act: "snippet", kind: "sqrt_quad" },
       { title: "Seper x (1/x)", html: '<span class="pb-frac"><span>1</span><span class="pb-bar"></span><span>x</span></span>', act: "snippet", kind: "one_over_x" },
@@ -78,7 +70,6 @@
     aljabar: [
       { title: "Pecahan (□/□)", html: '<span class="pb-frac"><span>□</span><span class="pb-bar"></span><span>□</span></span>', act: "tpl", tpl: "frac" },
       { title: "Tanda kurung (□)", html: "(□)", act: "tpl", tpl: "paren" },
-      { title: "Nilai mutlak |□|", html: "|□|", act: "tpl", tpl: "abs" },
       { title: "Tambah (+)", html: "+", act: "text", val: " + " },
       { title: "Kurang (−)", html: "−", act: "text", val: " - " },
       { title: "Kali (×)", html: "×", act: "text", val: "*" },
@@ -99,13 +90,9 @@
       { title: "Sinus kuadrat: sin²(□)", html: "sin²", act: "trigpow", fn: "sin", power: "2" },
       { title: "Kosinus kuadrat: cos²(□)", html: "cos²", act: "trigpow", fn: "cos", power: "2" },
       { title: "Tangen kuadrat: tan²(□)", html: "tan²", act: "trigpow", fn: "tan", power: "2" },
-      { title: "Arcsin: asin(□)", html: "asin", act: "fn", fn: "asin" },
-      { title: "Arccos: acos(□)", html: "acos", act: "fn", fn: "acos" },
-      { title: "Arctan: atan(□)", html: "atan", act: "fn", fn: "atan" },
     ],
     konstanta: [
       { title: "Konstanta π (pi)", html: "π", act: "text", val: "pi" },
-      { title: "Bilangan Euler (e)", html: "<em>e</em>", act: "text", val: "e" },
       { title: "Tak hingga positif (+∞)", html: "+∞", act: "limit", val: "oo" },
       { title: "Tak hingga negatif (−∞)", html: "−∞", act: "limit", val: "-oo" },
       { title: "Sudut π/6", html: '<span class="pb-frac"><span>π</span><span class="pb-bar"></span><span>6</span></span>', act: "text", val: "pi/6" },
@@ -117,9 +104,6 @@
       { title: "1/2", html: '<span class="pb-frac"><span>1</span><span class="pb-bar"></span><span>2</span></span>', act: "text", val: "1/2" },
     ],
     lainnya: [
-      { title: "Logaritma natural: ln(□)", html: "ln", act: "fn", fn: "ln" },
-      { title: "Logaritma basis 10: log₁₀(□)", html: "log₁₀", act: "fn", fn: "log10" },
-      { title: "Eksponensial: e^□", html: "<em>e</em><sup>□</sup>", act: "tpl", tpl: "exp" },
       { title: "Template cepat: 1 − cos(□)", html: "1−cos", act: "snippet", kind: "one_minus_cos" },
       { title: "Template cepat: sin(□)/□", html: '<span class="pb-frac"><span>sin □</span><span class="pb-bar"></span><span>□</span></span>', act: "snippet", kind: "sin_over_x" },
       { title: "Template cepat: (1 − cos □)/□²", html: '<span class="pb-frac"><span>1−cos</span><span class="pb-bar"></span><span>x²</span></span>', act: "snippet", kind: "trig_half_angle" },

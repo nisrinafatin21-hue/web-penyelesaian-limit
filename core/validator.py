@@ -180,7 +180,9 @@ def validasi_ekspresi(teks: str, variabel: str = "x") -> Tuple[bool, Optional[st
 
     # Tolak kata yang bukan fungsi/konstanta matematika yang dikenali
     kata_ditemukan = re.findall(r"[a-zA-Z]+", bersih_desimal.lower())
-    konstanta_dikenal = {"pi", "e", "oo", "inf", "sqrt", "akar", var_kecil}
+    konstanta_dikenal = {
+        "pi", "e", "oo", "inf", "infinity", "tak", "hingga", "sqrt", "akar", var_kecil,
+    }
     for kata in kata_ditemukan:
         if kata in _FUNGSI_DIIZINKAN or kata in konstanta_dikenal:
             continue

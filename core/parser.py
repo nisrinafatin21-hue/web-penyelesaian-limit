@@ -35,8 +35,19 @@ _GLOBAL_DICT_AMAN = {
 _SUPERSKRIP_MAP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 
 _POLA_FUNGSI_STANDAR = (
-    "sin|cos|tan|cot|sec|csc|asin|acos|atan|sqrt|abs|exp|ln|log"
+    "arcsin|arccos|arctan|asin|acos|atan|cosec|sqrt|akar|"
+    "sin|cos|tan|ctg|cot|sec|csc|abs|exp|ln|log|tg"
 )
+
+_ALIAS_FUNGSI = {
+    "akar": "sqrt",
+    "tg": "tan",
+    "ctg": "cot",
+    "cosec": "csc",
+    "arcsin": "asin",
+    "arccos": "acos",
+    "arctan": "atan",
+}
 
 
 def _konversi_superskrip(teks: str) -> str:
@@ -95,7 +106,7 @@ def _normalisasi_teks(teks: str, variabel: Optional[str] = None) -> str:
         # Ubah bentuk rapat seperti sinx, sin2x, 2sin2x, cos4x -> sin(x), sin(2x), 2sin(2x), cos(4x)
         hasil = re.sub(
             rf"(?<![a-z])({_POLA_FUNGSI_STANDAR})((?:\d+(?:\.\d+)?)?{var_esc})(?![a-z0-9])",
-            r"\1(\2)",
+            lambda m: f"{_ALIAS_FUNGSI.get(m.group(1), m.group(1))}({m.group(2)})",
             hasil,
         )
         # Cegah SymPy menganggap x(x+1) sebagai Function('x') tanpa asumsi real=True
@@ -111,7 +122,7 @@ def _normalisasi_teks(teks: str, variabel: Optional[str] = None) -> str:
 def _ubah_pangkat_trigonometri(teks: str) -> str:
     """Mengubah notasi seperti sin^2(3x) atau cos**2(x+1) menjadi (sin(3x))**2."""
     pola = re.compile(
-        r"(?<![a-zA-Z])(sin|cos|tan|cot|sec|csc)\s*(?:\^|\*\*)\s*(\d+)\s*\(",
+        r"(?<![a-zA-Z])(sin|cos|tan|cot|sec|csc)\s*(?:\^|\*\*)\s*(-?\d+)\s*\(",
         re.IGNORECASE,
     )
     posisi = 0
@@ -138,7 +149,10 @@ def _ubah_pangkat_trigonometri(teks: str) -> str:
             break
 
         argumen = teks[indeks_buka + 1 : indeks_tutup]
-        pengganti = f"({nama_fungsi}({argumen}))**{pangkat}"
+        if pangkat == "-1" and nama_fungsi in ("sin", "cos", "tan"):
+            pengganti = f"a{nama_fungsi}({argumen})"
+        else:
+            pengganti = f"({nama_fungsi}({argumen}))**({pangkat})"
         teks = teks[: cocok.start()] + pengganti + teks[indeks_tutup + 1 :]
         posisi = cocok.start() + len(pengganti)
     return teks
@@ -309,6 +323,11 @@ def parse_nilai_pendekatan(nilai: str, mode: str = "trigonometri") -> sp.Expr:
         "pi": sp.pi,
         "e": sp.E,
         "sqrt": sp.sqrt,
+        "abs": sp.Abs,
+        "sin": sp.sin,
+        "cos": sp.cos,
+        "tan": sp.tan,
+        "cot": sp.cot,
         "oo": sp.oo,
     }
     try:
