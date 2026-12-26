@@ -48,11 +48,32 @@ class TestHalamanDanAset(unittest.TestCase):
                 "titik": "oo",
                 "variabel": "x",
             },
+            headers={"Origin": "https://nisrinafatin21-hue.github.io"},
         )
         self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), "*")
         data = resp.get_json()
         self.assertTrue(data["berhasil"])
         self.assertEqual(data["hasil_teks"], "3/2")
+
+    def test_preflight_cors_untuk_github_pages(self) -> None:
+        resp = self.client.options(
+            "/api/solve",
+            headers={
+                "Origin": "https://nisrinafatin21-hue.github.io",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type",
+            },
+        )
+        self.assertIn(resp.status_code, (200, 204))
+        self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), "*")
+        self.assertIn("POST", resp.headers.get("Access-Control-Allow-Methods", ""))
+        self.assertIn("Content-Type", resp.headers.get("Access-Control-Allow-Headers", ""))
+
+    def test_healthz_untuk_cek_vercel(self) -> None:
+        resp = self.client.get("/healthz")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json(), {"status": "ok"})
 
 
 if __name__ == "__main__":

@@ -27,22 +27,27 @@ node --check static/js/pyodide-bridge.js
 node --check static/sw.js
 ```
 
-## Deploy ke GitHub Pages (tanpa server)
+## Deploy ke GitHub Pages + API Vercel (disarankan)
 
-Situs statis siap pakai ada di folder `docs/`. Semua perhitungan berjalan di browser memakai Pyodide + SymPy (WebAssembly), jadi tidak perlu server Python.
+Frontend statis di GitHub Pages (`docs/`), perhitungan limit di API Flask pada Vercel serverless. Halaman termuat instan dan solver tetap memakai SymPy yang sama.
 
-1. Push kode ke branch `fitur-baru`.
-2. Buka repo GitHub → **Settings** → **Pages** → **Build and deployment**.
-3. **Source**: `Deploy from a branch`; **Branch**: `fitur-baru`; folder: `/docs`; klik **Save**.
-4. Tunggu 1–2 menit, lalu buka `https://nisrinafatin21-hue.github.io/LimitSolution-v2.0/`.
+1. Buka https://vercel.com → **Add New** → **Project** → import repo GitHub `nisrinafatin21-hue/LimitSolution-v2.0`.
+2. Biarkan Framework Preset terdeteksi **Flask**, Root Directory `./`, lalu klik **Deploy**. Konfigurasi ada di `vercel.json` dan `.python-version` (Python 3.12).
+3. Setelah selesai, salin URL produksi Vercel, misalnya `https://limit-solution-v2-0.vercel.app`. Cek `https://<url-vercel>/healthz` harus mengembalikan `{"status":"ok"}`.
+4. Isi `pages.config.json`:
+   ```json
+   { "api_base": "https://<url-vercel>" }
+   ```
+5. Bangun ulang situs statis, lalu commit dan push `docs/` beserta `pages.config.json`:
+   ```powershell
+   python -B scripts/build_pages.py
+   git add docs pages.config.json
+   git commit -m "Arahkan GitHub Pages ke API Vercel"
+   git push origin fitur-baru
+   ```
+6. GitHub Pages (branch `fitur-baru`, folder `/docs`) otomatis deploy ulang ke `https://nisrinafatin21-hue.github.io/LimitSolution-v2.0/`.
 
-Jika mengubah `core/`, `static/`, atau `templates/`, bangun ulang folder `docs/`:
-
-```powershell
-python -B scripts/build_pages.py
-```
-
-Catatan: kunjungan pertama mengunduh runtime Pyodide + SymPy dari CDN (puluhan MB), sehingga butuh internet dan waktu muat lebih lama (pesan progres tampil di layar); setelah itu browser meng-cache-nya. GitHub Pages hanya menyajikan file statis.
+CORS API diatur di `app.py` (default `*`; batasi lewat env `CORS_ORIGINS` bila perlu). Jika `api_base` kosong, `scripts/build_pages.py` memakai fallback Pyodide yang berjalan di browser — muat awal berat (~25 MB), jadi tidak disarankan.
 
 ## Deploy alternatif ke Render (server Flask)
 
@@ -73,21 +78,25 @@ Catatan: layanan free Render tidur saat tidak dipakai dan bangun lagi saat ada p
 | `PORT` | `5000` | Port server produksi |
 | `HOST` | `127.0.0.1` | Host saat `python app.py` |
 | `FLASK_DEBUG` | `0` | `1` untuk mode debug Flask |
+| `CORS_ORIGINS` | `*` | Origin yang diizinkan memanggil API, pisahkan dengan koma (mis. `https://nisrinafatin21-hue.github.io`) |
 
 ## Struktur singkat
 
-- `app.py` — routing Flask (`/`, `/api/solve`, `/api/contoh`, `/healthz`, `/sw.js`).
+- `app.py` — routing Flask (`/`, `/api/solve`, `/api/contoh`, `/healthz`, `/sw.js`) + header CORS.
 - `core/` — parser, validator, solver limit dan generator langkah.
 - `data/` — bank contoh soal.
 - `templates/index.html` — halaman utama.
 - `static/` — CSS, JS, KaTeX lokal, ikon, manifest PWA, service worker, jembatan Pyodide.
-- `scripts/build_pages.py` — generator folder `docs/` untuk GitHub Pages.
+- `scripts/build_pages.py` — generator folder `docs/` untuk GitHub Pages (mode API atau Pyodide).
+- `pages.config.json` — URL API backend untuk build GitHub Pages.
+- `vercel.json`, `.python-version` — konfigurasi deploy API Flask ke Vercel.
 - `docs/` — hasil build statis siap deploy ke GitHub Pages.
-- `tests/` — tes unit solver, halaman, API, dan artefak GitHub Pages.
+- `tests/` — tes unit solver, halaman, API, CORS, dan artefak GitHub Pages.
 
 ## Keterbatasan
 
 - Cakupan solver mengikuti pola limit aljabar, tak hingga, dan trigonometri yang ditangani `core/`; tidak semua bentuk limit didukung.
 - Hasil non-real (misalnya akar negatif di sekitar titik) ditolak dengan pesan kesalahan.
-- Mode GitHub Pages mengunduh runtime Pyodide + SymPy (puluhan MB) pada kunjungan pertama; perhitungan di browser bisa lebih lambat daripada server Flask.
+- Mode GitHub Pages + Vercel membutuhkan koneksi ke API Vercel; cold start serverless bisa beberapa detik saat jarang dipakai.
+- Fallback Pyodide (bila `api_base` kosong) mengunduh runtime + SymPy (puluhan MB) pada kunjungan pertama.
 - Layanan gratis Render dapat lambat saat cold start karena SymPy berjalan di server.

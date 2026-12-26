@@ -1,6 +1,14 @@
-"""Bangun situs statis GitHub Pages di folder docs/ (Flask + Pyodide/SymPy di browser)."""
+"""Bangun situs statis GitHub Pages di folder docs/.
 
+Dua mode:
+- Mode API (disarankan): `api_base` diisi URL backend Flask (mis. Vercel).
+  Frontend tetap statis di GitHub Pages, perhitungan dikirim ke backend.
+- Mode Pyodide: `api_base` kosong; solver SymPy berjalan di browser via Pyodide.
+"""
+
+import argparse
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -10,6 +18,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 STATIC = ROOT / "static"
+KONFIG = ROOT / "pages.config.json"
 
 PY_FILES = [
     "core/__init__.py",
@@ -35,7 +44,36 @@ def _render_halaman() -> str:
         return resp.get_data(as_text=True)
 
 
+def _tentukan_api_base(cli_value):
+    if cli_value is not None:
+        kandidat = cli_value
+    elif "LIMITSOLUTION_API_BASE" in os.environ:
+        kandidat = os.environ["LIMITSOLUTION_API_BASE"]
+    elif KONFIG.is_file():
+        try:
+            data = json.loads(KONFIG.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise SystemExit(f"pages.config.json tidak valid: {exc}") from exc
+        kandidat = data.get("api_base", "") if isinstance(data, dict) else ""
+    else:
+        kandidat = ""
+
+    kandidat = str(kandidat or "").strip().rstrip("/")
+    if kandidat and not kandidat.startswith(("https://", "http://")):
+        raise SystemExit("api_base harus diawali http:// atau https://")
+    return kandidat
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Bangun situs statis GitHub Pages di folder docs/.")
+    parser.add_argument(
+        "--api-base",
+        default=None,
+        help="URL backend Flask (mis. https://nama.vercel.app). Kosongkan untuk mode Pyodide.",
+    )
+    args = parser.parse_args()
+    api_base = _tentukan_api_base(args.api_base)
+
     html = _render_halaman()
 
     if DOCS.exists():
@@ -47,10 +85,11 @@ def main() -> None:
 
     shutil.copytree(STATIC, DOCS / "static", ignore=_abaikan)
 
-    for rel in PY_FILES:
-        tujuan = DOCS / "py" / rel
-        tujuan.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / rel, tujuan)
+    if not api_base:
+        for rel in PY_FILES:
+            tujuan = DOCS / "py" / rel
+            tujuan.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / rel, tujuan)
 
     # Service worker di root situs; SCOPE dihitung otomatis dari lokasi sw.js
     shutil.copy2(STATIC / "sw.js", DOCS / "sw.js")
@@ -69,10 +108,19 @@ def main() -> None:
     html = html.replace('="/static/', '="static/')
     html = html.replace('href="static/manifest.webmanifest"', 'href="manifest.webmanifest"')
 
-    suntikan = (
-        "  <script>window.LIMITSOLUTION_STATIC = true;</script>\n"
-        '  <script src="static/js/pyodide-bridge.js"></script>\n'
-    )
+    if api_base:
+        suntikan = (
+            "  <script>\n"
+            "    window.LIMITSOLUTION_STATIC = true;\n"
+            f"    window.LIMITSOLUTION_API_BASE = {json.dumps(api_base)};\n"
+            "  </script>\n"
+        )
+    else:
+        suntikan = (
+            "  <script>window.LIMITSOLUTION_STATIC = true;</script>\n"
+            '  <script src="static/js/pyodide-bridge.js"></script>\n'
+        )
+
     penanda = '  <script src="static/js/app.js'
     if penanda not in html:
         raise SystemExit("Penanda skrip app.js tidak ditemukan di HTML hasil render.")
@@ -81,7 +129,8 @@ def main() -> None:
     (DOCS / "index.html").write_text(html, encoding="utf-8")
 
     jumlah_file = sum(1 for p in DOCS.rglob("*") if p.is_file())
-    print(f"GitHub Pages siap di {DOCS} ({jumlah_file} file)")
+    mode = f"API ({api_base})" if api_base else "Pyodide (browser)"
+    print(f"GitHub Pages siap di {DOCS} ({jumlah_file} file, mode {mode})")
 
 
 if __name__ == "__main__":

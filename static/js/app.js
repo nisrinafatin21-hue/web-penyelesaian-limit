@@ -12,6 +12,11 @@
   const MAX_HISTORY = 6;
   const MAX_UNDO = 30;
 
+  function alamatApiSolve() {
+    const basis = String(window.LIMITSOLUTION_API_BASE || "").trim().replace(/\/+$/, "");
+    return basis + "/api/solve";
+  }
+
   const TOKEN_TAK_HINGGA = new Set([
     "oo", "+oo", "-oo", "inf", "+inf", "-inf",
     "∞", "+∞", "-∞", "takhingga", "+takhingga", "-takhingga",
@@ -1312,18 +1317,32 @@
 
       const payload = { jenis, ekspresi: cur.ekspresi, titik: cur.titik, variabel: cur.variabel };
 
+      const modeApi = Boolean(String(window.LIMITSOLUTION_API_BASE || "").trim());
       setLoading(true);
       const loadingLabel = document.querySelector("#loading-pod span");
       if (loadingLabel) {
         loadingLabel.textContent =
           typeof window.limitSolutionSolve === "function"
             ? "Menghitung limit secara simbolik di browser…"
-            : "Menghitung secara simbolik dengan SymPy.";
+            : modeApi
+              ? "Menghitung limit secara simbolik di server…"
+              : "Menghitung secara simbolik dengan SymPy.";
       }
       try {
         let resp;
         let data = {};
-        if (typeof window.limitSolutionSolve === "function") {
+        if (modeApi) {
+          resp = await fetch(alamatApiSolve(), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          try {
+            data = await resp.json();
+          } catch (_e) {
+            throw new Error("Respons server tidak valid.");
+          }
+        } else if (typeof window.limitSolutionSolve === "function") {
           data = await window.limitSolutionSolve(payload);
           resp = { ok: !!data && data.berhasil };
         } else {
@@ -1354,7 +1373,9 @@
         tampilkanError(
           typeof window.limitSolutionSolve === "function"
             ? "Mesin matematika browser gagal dimuat. Periksa koneksi internet lalu muat ulang halaman."
-            : "Tidak dapat terhubung ke server Flask. Pastikan 'python app.py' sedang berjalan di terminal."
+            : modeApi
+              ? "Server perhitungan tidak dapat dihubungi. Periksa koneksi internet lalu coba lagi."
+              : "Tidak dapat terhubung ke server Flask. Pastikan 'python app.py' sedang berjalan di terminal."
         );
         if (hasilTerakhir && el.resultContent) el.resultContent.hidden = false;
       } finally {
@@ -1549,7 +1570,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        const swUrl = typeof window.limitSolutionSolve === "function" ? "sw.js" : "/sw.js";
+        const swUrl = window.LIMITSOLUTION_STATIC ? "sw.js" : "/sw.js";
         navigator.serviceWorker.register(swUrl).catch(() => {});
       });
     }
