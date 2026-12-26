@@ -1,13 +1,15 @@
 const CACHE = "limitsolution-v2";
+const SCOPE = new URL("./", self.location.href).pathname;
 const PRECACHE = [
-  "/",
-  "/static/css/style.css",
-  "/static/js/app.js",
-  "/static/vendor/katex/katex.min.css",
-  "/static/vendor/katex/katex.min.js",
-  "/static/manifest.webmanifest",
-  "/static/icons/icon-192.png",
-  "/static/icons/icon-512.png",
+  SCOPE,
+  SCOPE + "static/css/style.css",
+  SCOPE + "static/js/app.js",
+  SCOPE + "static/js/pyodide-bridge.js",
+  SCOPE + "static/vendor/katex/katex.min.css",
+  SCOPE + "static/vendor/katex/katex.min.js",
+  SCOPE + "static/manifest.webmanifest",
+  SCOPE + "static/icons/icon-192.png",
+  SCOPE + "static/icons/icon-512.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -35,9 +37,9 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname === "/healthz") return;
+  if (url.pathname.startsWith(SCOPE + "api/") || url.pathname === SCOPE + "healthz") return;
   if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(() => caches.match("/")));
+    event.respondWith(fetch(req).catch(() => caches.match(SCOPE)));
     return;
   }
   event.respondWith(

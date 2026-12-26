@@ -14,9 +14,13 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
+      - run: python -B scripts/build_pages.py
+      - run: git diff --exit-code -- docs
       - run: python -B -m unittest discover -s tests -v
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
       - run: node --check static/js/app.js
+      - run: node --check static/js/pyodide-bridge.js
       - run: node --check static/sw.js
+      - run: node --check docs/sw.js

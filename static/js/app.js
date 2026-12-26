@@ -1313,18 +1313,30 @@
       const payload = { jenis, ekspresi: cur.ekspresi, titik: cur.titik, variabel: cur.variabel };
 
       setLoading(true);
+      const loadingLabel = document.querySelector("#loading-pod span");
+      if (loadingLabel) {
+        loadingLabel.textContent =
+          typeof window.limitSolutionSolve === "function"
+            ? "Menghitung limit secara simbolik di browser…"
+            : "Menghitung secara simbolik dengan SymPy.";
+      }
       try {
-        const resp = await fetch("/api/solve", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-
+        let resp;
         let data = {};
-        try {
-          data = await resp.json();
-        } catch (_e) {
-          throw new Error("Respons server tidak valid.");
+        if (typeof window.limitSolutionSolve === "function") {
+          data = await window.limitSolutionSolve(payload);
+          resp = { ok: !!data && data.berhasil };
+        } else {
+          resp = await fetch("/api/solve", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          try {
+            data = await resp.json();
+          } catch (_e) {
+            throw new Error("Respons server tidak valid.");
+          }
         }
 
         if (!resp.ok || !data.berhasil) {
@@ -1339,7 +1351,11 @@
           el.resultsArea.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       } catch (_err) {
-        tampilkanError("Tidak dapat terhubung ke server Flask. Pastikan 'python app.py' sedang berjalan di terminal.");
+        tampilkanError(
+          typeof window.limitSolutionSolve === "function"
+            ? "Mesin matematika browser gagal dimuat. Periksa koneksi internet lalu muat ulang halaman."
+            : "Tidak dapat terhubung ke server Flask. Pastikan 'python app.py' sedang berjalan di terminal."
+        );
         if (hasilTerakhir && el.resultContent) el.resultContent.hidden = false;
       } finally {
         setLoading(false);
@@ -1533,7 +1549,8 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js").catch(() => {});
+        const swUrl = typeof window.limitSolutionSolve === "function" ? "sw.js" : "/sw.js";
+        navigator.serviceWorker.register(swUrl).catch(() => {});
       });
     }
   }

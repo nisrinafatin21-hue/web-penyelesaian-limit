@@ -23,10 +23,28 @@ Untuk produksi lokal di Windows: `waitress-serve --listen=127.0.0.1:5000 app:app
 ```powershell
 python -B -m unittest discover -s tests -v
 node --check static/js/app.js
+node --check static/js/pyodide-bridge.js
 node --check static/sw.js
 ```
 
-## Deploy gratis ke Render (disarankan)
+## Deploy ke GitHub Pages (tanpa server)
+
+Situs statis siap pakai ada di folder `docs/`. Semua perhitungan berjalan di browser memakai Pyodide + SymPy (WebAssembly), jadi tidak perlu server Python.
+
+1. Push kode ke branch `fitur-baru`.
+2. Buka repo GitHub → **Settings** → **Pages** → **Build and deployment**.
+3. **Source**: `Deploy from a branch`; **Branch**: `fitur-baru`; folder: `/docs`; klik **Save**.
+4. Tunggu 1–2 menit, lalu buka `https://nisrinafatin21-hue.github.io/LimitSolution-v2.0/`.
+
+Jika mengubah `core/`, `static/`, atau `templates/`, bangun ulang folder `docs/`:
+
+```powershell
+python -B scripts/build_pages.py
+```
+
+Catatan: kunjungan pertama mengunduh runtime Pyodide + SymPy dari CDN (puluhan MB), sehingga butuh internet dan waktu muat lebih lama (pesan progres tampil di layar); setelah itu browser meng-cache-nya. GitHub Pages hanya menyajikan file statis.
+
+## Deploy alternatif ke Render (server Flask)
 
 1. Push kode ke branch `fitur-baru` (atau `main` bila sudah di-merge).
 2. Buka https://dashboard.render.com → tombol **New +** → pilih **Blueprint** bila ingin memakai `render.yaml`, atau **Web Service** untuk pengaturan manual.
@@ -62,11 +80,14 @@ Catatan: layanan free Render tidur saat tidak dipakai dan bangun lagi saat ada p
 - `core/` — parser, validator, solver limit dan generator langkah.
 - `data/` — bank contoh soal.
 - `templates/index.html` — halaman utama.
-- `static/` — CSS, JS, KaTeX lokal, ikon, manifest PWA, service worker.
-- `tests/` — tes unit solver, halaman, dan API.
+- `static/` — CSS, JS, KaTeX lokal, ikon, manifest PWA, service worker, jembatan Pyodide.
+- `scripts/build_pages.py` — generator folder `docs/` untuk GitHub Pages.
+- `docs/` — hasil build statis siap deploy ke GitHub Pages.
+- `tests/` — tes unit solver, halaman, API, dan artefak GitHub Pages.
 
 ## Keterbatasan
 
 - Cakupan solver mengikuti pola limit aljabar, tak hingga, dan trigonometri yang ditangani `core/`; tidak semua bentuk limit didukung.
 - Hasil non-real (misalnya akar negatif di sekitar titik) ditolak dengan pesan kesalahan.
-- Layanan gratis dapat lambat saat cold start karena SymPy berjalan di server.
+- Mode GitHub Pages mengunduh runtime Pyodide + SymPy (puluhan MB) pada kunjungan pertama; perhitungan di browser bisa lebih lambat daripada server Flask.
+- Layanan gratis Render dapat lambat saat cold start karena SymPy berjalan di server.
