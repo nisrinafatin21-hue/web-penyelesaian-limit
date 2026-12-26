@@ -303,6 +303,31 @@ class TestKasusKhusus(unittest.TestCase):
         self.assertTrue(any("1/4" in l["penjelasan"] for l in hasil["langkah"]))
         self.assertFalse(any("\\frac" in l["penjelasan"] for l in hasil["langkah"]))
 
+    def test_limit_tak_hingga_dua_akar_selisih(self) -> None:
+        ekspresi = "sqrt(((x)^(2))-1) - sqrt(((x)^(2))+2x)"
+        positif = selesaikan_limit_tak_hingga(ekspresi, titik_str="oo", variabel_str="x")
+        self.assertTrue(positif["berhasil"])
+        self.assertTrue(_samakan_hasil(positif["hasil_teks"], "-1"))
+        negatif = selesaikan_limit_tak_hingga(ekspresi, titik_str="-oo", variabel_str="x")
+        self.assertTrue(negatif["berhasil"])
+        self.assertTrue(_samakan_hasil(negatif["hasil_teks"], "1"))
+
+    def test_limit_tak_hingga_akar_dibagi_pecahan_bertingkat(self) -> None:
+        ekspresi = (
+            "((sqrt(((x)^(2))+6x)- x)/(((2x-1)/(x+1))-((x)/(x+2))))"
+        )
+        hasil = selesaikan_limit_tak_hingga(ekspresi, titik_str="oo", variabel_str="x")
+        self.assertTrue(hasil["berhasil"])
+        self.assertTrue(_samakan_hasil(hasil["hasil_teks"], "3"))
+
+    def test_limit_titik_nol_akar_negatif_bukan_bilangan_real(self) -> None:
+        hasil = selesaikan_limit_trigonometri(
+            "sqrt(((x)^(2))-1) - sqrt(((x)^(2))+2x)", titik_str="0", variabel_str="x"
+        )
+        self.assertFalse(hasil["berhasil"])
+        self.assertIsNone(hasil["hasil_teks"].strip() or None)
+        self.assertIn("bilangan real", hasil["error"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

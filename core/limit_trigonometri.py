@@ -681,6 +681,21 @@ def selesaikan_limit_trigonometri(
             "error": f"Gagal menghitung limit secara simbolik: {exc}",
         }
 
+    if not isinstance(hasil_akhir, AccumBounds) and hasil_akhir.has(sp.I):
+        return {
+            "berhasil": False,
+            "jenis": jenis_label,
+            "soal_latex": soal_latex,
+            "hasil_latex": "",
+            "hasil_teks": "",
+            "langkah": [],
+            "error": (
+                f"Limit tidak terdefinisi dalam bilangan real karena ekspresi memuat akar negatif "
+                f"di sekitar {var} → {_teks_expr(titik)}. Periksa kembali nilai pendekatan; "
+                "untuk perilaku ujung gunakan oo atau -oo."
+            ),
+        }
+
     hasil_latex, hasil_teks = _format_hasil(hasil_akhir)
     langkah: List[Dict[str, str]] = []
 
