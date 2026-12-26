@@ -659,6 +659,149 @@ def _langkah_pecahan_polinomial(
     return langkah
 
 
+def _langkah_akar_rasional_campuran(
+    num: sp.Expr,
+    den: sp.Expr,
+    var: sp.Symbol,
+    titik: sp.Expr,
+    hasil_akhir: sp.Expr,
+    hasil_latex: str,
+    soal_latex: str,
+) -> Optional[List[Dict[str, str]]]:
+    """Langkah rinci untuk pecahan berpangkat akar di pembilang dan pecahan rasional di penyebut."""
+    if titik is not sp.oo or not _mengandung_akar(num) or _mengandung_akar(den):
+        return None
+
+    ekstrak = _ekstrak_kelompok_akar(num, var, titik)
+    if ekstrak is None:
+        return None
+    a, b, konst = ekstrak
+    if konst != 0:
+        return None
+
+    den_gabung = sp.together(den)
+    dn, dd = sp.fraction(den_gabung)
+    if not (dn.is_polynomial(var) and dd.is_polynomial(var)):
+        return None
+    dn_exp = sp.expand(dn)
+    dd_exp = sp.expand(dd)
+    info_dn = _derajat_dominan_polinomial(dn_exp, var)
+    info_dd = _derajat_dominan_polinomial(dd_exp, var)
+    if info_dn is None or info_dd is None:
+        return None
+    deg_dn, lc_dn = info_dn
+    deg_dd, lc_dd = info_dd
+
+    try:
+        lim_num = sp.limit(num, var, titik)
+        lim_den = sp.limit(den, var, titik)
+    except Exception:
+        return None
+    if any(v in (sp.nan, sp.zoo, sp.oo, -sp.oo) for v in (lim_num, lim_den)):
+        return None
+    if lim_den == 0 or sp.simplify(lim_num / lim_den - hasil_akhir) != 0:
+        return None
+
+    a_sq = sp.expand(a**2)
+    b_sq = sp.expand(b**2)
+    num_raw = sp.expand(a_sq - b_sq)
+    bagi_num = _latex_bagi_pangkat(num_raw, var, sp.Integer(1), titik)
+    bagi_sekawan = _latex_bagi_pangkat(a + b, var, sp.Integer(1), titik)
+    if bagi_num is None or bagi_sekawan is None:
+        return None
+    num_bagi_l, num_sub_l = bagi_num
+    sek_bagi_l, sek_sub_l = bagi_sekawan
+
+    var_latex = sp.latex(var)
+    titik_latex = sp.latex(titik)
+    return [
+        _buat_langkah(
+            "Identifikasi bentuk limit dan teknik yang dipakai",
+            f"Kita mencari limit saat {var} → {_format_batas(titik)[1]}. "
+            "Pembilang memuat akar kuadrat yang dikurangi suku linear sehingga membentuk tak tentu "
+            "∞ − ∞ dan diselesaikan dengan perkalian sekawan. Penyebut berupa selisih pecahan rasional "
+            "sehingga disamakan penyebut lalu dibandingkan derajat dan koefisien utamanya. "
+            f"Karena {var} → +∞, berlaku √({var}²) = |{var}| = {var}.",
+            soal_latex,
+        ),
+        _buat_langkah(
+            "Pisahkan pembilang N dan penyebut D",
+            f"Tulis f({var}) = N / D dengan N = {_teks_expr(num)} dan D = {_teks_expr(den)}.",
+            rf"f({var_latex}) = \frac{{{sp.latex(num)}}}{{{sp.latex(den)}}}",
+        ),
+        _buat_langkah(
+            "Pembilang: kenali bentuk ∞ − ∞ lalu pilih sekawan",
+            f"Tulis N = A − B dengan A = {_teks_expr(a)} dan B = {_teks_expr(b)}. "
+            "Keduanya menuju +∞ sehingga selisihnya tak tentu dan perlu dikalikan sekawan (A + B).",
+            rf"A = {sp.latex(a)}, \qquad B = {sp.latex(b)}",
+        ),
+        _buat_langkah(
+            "Pembilang: kalikan dengan sekawan (A + B)",
+            "Gunakan identitas (A − B)(A + B) = A² − B² agar akar hilang dari pembilang.",
+            rf"N = \left({sp.latex(a)} - {sp.latex(b)}\right) \cdot "
+            rf"\frac{{{sp.latex(a)} + {sp.latex(b)}}}{{{sp.latex(a)} + {sp.latex(b)}}} "
+            rf"= \frac{{A^2 - B^2}}{{A + B}}",
+        ),
+        _buat_langkah(
+            "Pembilang: hitung A² dan B²",
+            f"Kuadratkan masing-masing kelompok: A² = {_teks_expr(a_sq)} dan B² = {_teks_expr(b_sq)}.",
+            rf"A^2 = {sp.latex(a_sq)}, \qquad B^2 = {sp.latex(b_sq)}",
+        ),
+        _buat_langkah(
+            "Pembilang: sederhanakan A² − B²",
+            f"Kurangkan kedua kuadrat sehingga suku x² saling menghilangkan dan tersisa {_teks_expr(num_raw)}.",
+            rf"A^2 - B^2 = {sp.latex(a_sq)} - \left({sp.latex(b_sq)}\right) = {sp.latex(num_raw)}",
+        ),
+        _buat_langkah(
+            "Pembilang: bagi pembilang dan penyebut dengan x",
+            f"Pembilang menjadi {_latex_ke_teks(num_bagi_l)} dan penyebut sekawan menjadi "
+            f"{_latex_ke_teks(sek_bagi_l)}.",
+            rf"N = \frac{{{sp.latex(num_raw)}}}{{{sp.latex(a)} + {sp.latex(b)}}} "
+            rf"= \frac{{{num_bagi_l}}}{{{sek_bagi_l}}}",
+        ),
+        _buat_langkah(
+            "Pembilang: substitusikan x → ∞ (k/xⁿ → 0)",
+            f"Semua suku berbentuk k/xⁿ menuju 0 sehingga N menjadi "
+            f"{_latex_ke_teks(num_sub_l)} / ({_latex_ke_teks(sek_sub_l)}) = {_teks_expr(lim_num)}.",
+            rf"\lim_{{{var_latex} \to {titik_latex}}} N = "
+            rf"\frac{{{num_sub_l}}}{{{sek_sub_l}}} = {sp.latex(lim_num)}",
+        ),
+        _buat_langkah(
+            "Penyebut: samakan penyebut dua pecahan",
+            f"Gabungkan {_teks_expr(den)} memakai penyebut bersama {_teks_expr(sp.factor(dd))}.",
+            rf"D = {sp.latex(den_gabung)}",
+        ),
+        _buat_langkah(
+            "Penyebut: sederhanakan pembilang gabungan",
+            f"Pembilang gabungan menjadi {_teks_expr(dn_exp)} dan penyebutnya menjadi {_teks_expr(dd_exp)}.",
+            rf"D = {sp.latex(den)} = \frac{{{sp.latex(dn_exp)}}}{{{sp.latex(dd_exp)}}}",
+        ),
+        _buat_langkah(
+            "Penyebut: tentukan limit dengan perbandingan derajat",
+            f"Derajat pembilang dan penyebut sama-sama {deg_dn}; koefisien utamanya "
+            f"{_teks_expr(lc_dn)} dan {_teks_expr(lc_dd)}, sehingga limit D = "
+            f"{_teks_expr(lc_dn)}/{_teks_expr(lc_dd)} = {_teks_expr(lim_den)}.",
+            rf"\lim_{{{var_latex} \to {titik_latex}}} D = "
+            rf"\frac{{{sp.latex(dn_exp)}}}{{{sp.latex(dd_exp)}}} = "
+            rf"\frac{{{sp.latex(lc_dn)}}}{{{sp.latex(lc_dd)}}} = {sp.latex(lim_den)}",
+        ),
+        _buat_langkah(
+            "Gabungkan limit pembilang dan penyebut",
+            f"Karena limit penyebut {_teks_expr(lim_den)} tidak nol, limit pecahan adalah "
+            f"hasil bagi limit pembilang dan limit penyebut: "
+            f"{_teks_expr(lim_num)} / {_teks_expr(lim_den)} = {_teks_expr(hasil_akhir)}.",
+            rf"\lim_{{{var_latex} \to {titik_latex}}} f({var_latex}) = "
+            rf"\frac{{\lim N}}{{\lim D}} = "
+            rf"\frac{{{sp.latex(lim_num)}}}{{{sp.latex(lim_den)}}} = {sp.latex(hasil_akhir)}",
+        ),
+        _buat_langkah(
+            "Tulis jawaban akhir",
+            f"Nilai limit yang diperoleh adalah {_teks_expr(hasil_akhir)}.",
+            rf"{soal_latex} = {hasil_latex}",
+        ),
+    ]
+
+
 def _langkah_pecahan_akar(
     num: sp.Expr,
     den: sp.Expr,
@@ -1067,6 +1210,20 @@ def selesaikan_limit_tak_hingga(
                 "hasil_latex": hasil_latex,
                 "hasil_teks": hasil_teks,
                 "langkah": langkah_poli,
+                "error": None,
+            }
+
+        langkah_campuran = _langkah_akar_rasional_campuran(
+            num, den, var, titik, hasil_akhir, hasil_latex, soal_latex
+        )
+        if langkah_campuran:
+            return {
+                "berhasil": True,
+                "jenis": "Limit Tak Hingga",
+                "soal_latex": soal_latex,
+                "hasil_latex": hasil_latex,
+                "hasil_teks": hasil_teks,
+                "langkah": langkah_campuran,
                 "error": None,
             }
 

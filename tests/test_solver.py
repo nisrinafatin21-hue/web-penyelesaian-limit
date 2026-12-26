@@ -313,12 +313,31 @@ class TestKasusKhusus(unittest.TestCase):
         self.assertTrue(_samakan_hasil(negatif["hasil_teks"], "1"))
 
     def test_limit_tak_hingga_akar_dibagi_pecahan_bertingkat(self) -> None:
+        import re
+
         ekspresi = (
             "((sqrt(((x)^(2))+6x)- x)/(((2x-1)/(x+1))-((x)/(x+2))))"
         )
         hasil = selesaikan_limit_tak_hingga(ekspresi, titik_str="oo", variabel_str="x")
         self.assertTrue(hasil["berhasil"])
         self.assertTrue(_samakan_hasil(hasil["hasil_teks"], "3"))
+        judul = [l["judul"] for l in hasil["langkah"]]
+        self.assertGreaterEqual(len(judul), 12)
+        self.assertIn("Identifikasi bentuk limit dan teknik yang dipakai", judul)
+        self.assertIn("Pembilang: kalikan dengan sekawan (A + B)", judul)
+        self.assertIn("Pembilang: substitusikan x → ∞ (k/xⁿ → 0)", judul)
+        self.assertIn("Penyebut: samakan penyebut dua pecahan", judul)
+        self.assertIn("Penyebut: tentukan limit dengan perbandingan derajat", judul)
+        self.assertIn("Gabungkan limit pembilang dan penyebut", judul)
+        self.assertIn("Tulis jawaban akhir", judul)
+        pola_bocor = re.compile(
+            r"\\(frac|sqrt|lim|text|infty|left|right)|\^\{|\d+\^\{|\{x→c|AccumBounds"
+        )
+        for langkah in hasil["langkah"]:
+            self.assertIsNone(
+                pola_bocor.search(langkah["penjelasan"]),
+                f"Bocoran LaTeX pada penjelasan: {langkah['penjelasan']}",
+            )
 
     def test_limit_titik_nol_akar_negatif_bukan_bilangan_real(self) -> None:
         hasil = selesaikan_limit_trigonometri(
