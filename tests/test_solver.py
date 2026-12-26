@@ -200,6 +200,153 @@ class TestKasusKhusus(unittest.TestCase):
         self.assertFalse(hasil_inf["berhasil"])
         self.assertIsNotNone(hasil_inf["error"])
 
+    def test_penjelasan_bebas_latex_dan_placeholder(self) -> None:
+        import re
+
+        pola_bocor = re.compile(
+            r"\\(frac|sqrt|lim|text|infty|left|right)|\^\{|\d+\^\{|\{x→c|AccumBounds"
+        )
+        kasus = [(s["ekspresi"], s["titik"], "tak_hingga") for s in CONTOH_LIMIT_TAK_HINGGA]
+        kasus += [(s["ekspresi"], s["titik"], "trigonometri") for s in CONTOH_LIMIT_TRIGONOMETRI]
+        kasus += [
+            ("1/sin(x)", "0", "trigonometri"),
+            ("x*sin(1/x)", "0", "trigonometri"),
+            ("sin(1/x)", "0", "trigonometri"),
+            ("tan(x)", "pi/2", "trigonometri"),
+            ("sqrt(x^2 + 4x + 1) - sqrt(x^2 - 2x + 3)", "-oo", "tak_hingga"),
+        ]
+        for ekspresi, titik, jenis in kasus:
+            with self.subTest(ekspresi=ekspresi, titik=titik):
+                solver = (
+                    selesaikan_limit_tak_hingga if jenis == "tak_hingga"
+                    else selesaikan_limit_trigonometri
+                )
+                hasil = solver(ekspresi, titik_str=titik, variabel_str="x")
+                self.assertTrue(hasil["berhasil"])
+                for langkah in hasil["langkah"]:
+                    self.assertIsNone(
+                        pola_bocor.search(langkah["penjelasan"]),
+                        f"Bocoran LaTeX/placeholder pada '{ekspresi}': {langkah['penjelasan']}",
+                    )
+
+    def test_langkah_granuler_per_tahap(self) -> None:
+        poli = selesaikan_limit_tak_hingga(
+            "(3x^2 + 2x - 1)/(2x^2 - x + 5)", titik_str="oo", variabel_str="x"
+        )
+        judul_poli = [l["judul"] for l in poli["langkah"]]
+        self.assertGreaterEqual(len(judul_poli), 8)
+        self.assertIn("Tentukan pangkat tertinggi pada penyebut", judul_poli)
+        self.assertIn("Bagi setiap suku pada pembilang", judul_poli)
+        self.assertIn("Bagi setiap suku pada penyebut", judul_poli)
+
+        ras = selesaikan_limit_tak_hingga(
+            "sqrt(x^2 + 4x + 1) - sqrt(x^2 - 2x + 3)", titik_str="oo", variabel_str="x"
+        )
+        judul_ras = [l["judul"] for l in ras["langkah"]]
+        self.assertGreaterEqual(len(judul_ras), 10)
+        self.assertIn("Hitung kuadrat A", judul_ras)
+        self.assertIn("Hitung kuadrat B", judul_ras)
+
+        trig = selesaikan_limit_trigonometri(
+            "(1 - cos(4x))/x^2", titik_str="0", variabel_str="x"
+        )
+        judul_trig = [l["judul"] for l in trig["langkah"]]
+        self.assertGreaterEqual(len(judul_trig), 8)
+        self.assertIn("Uji substitusi pada pembilang", judul_trig)
+        self.assertIn("Uji substitusi pada penyebut", judul_trig)
+
+    def test_limit_kiri_kanan_rumus_memuat_fungsi(self) -> None:
+        hasil = selesaikan_limit_trigonometri("1/sin(x)", titik_str="0", variabel_str="x")
+        self.assertTrue(hasil["berhasil"])
+        rumus = [l["rumus_latex"] for l in hasil["langkah"]]
+        self.assertTrue(any(r"x \to 0^-" in r and r"\sin" in r for r in rumus))
+        self.assertTrue(any(r"x \to 0^+" in r and r"\sin" in r for r in rumus))
+        self.assertFalse(any("{x→c" in l["penjelasan"] for l in hasil["langkah"]))
+
+    def test_apit_terbatas_tidak_mengklaim_penyebut_nol(self) -> None:
+        hasil = selesaikan_limit_trigonometri("x*sin(1/x)", titik_str="0", variabel_str="x")
+        self.assertTrue(hasil["berhasil"])
+        self.assertTrue(_samakan_hasil(hasil["hasil_teks"], "0"))
+        self.assertTrue(any("Teorema Apit" in l["judul"] for l in hasil["langkah"]))
+        self.assertFalse(
+            any("penyebut menuju 0" in l["penjelasan"] for l in hasil["langkah"])
+        )
+
+    def test_osilasi_sin_1_per_x(self) -> None:
+        hasil = selesaikan_limit_trigonometri("sin(1/x)", titik_str="0", variabel_str="x")
+        self.assertTrue(hasil["berhasil"])
+        self.assertIn("berosilasi", hasil["hasil_teks"].lower())
+        self.assertTrue(
+            any("argumen yang memicu osilasi" in l["judul"] for l in hasil["langkah"])
+        )
+
+    def test_limit_aljabar_titik_hingga_pecahan_bertingkat(self) -> None:
+        ekspresi = "(-x + sqrt(x^2 + 6*x))/(-x/(x + 2) + (2*x + 1)/(x + 1))"
+        hasil = selesaikan_limit_trigonometri(ekspresi, titik_str="0", variabel_str="x")
+        self.assertTrue(hasil["berhasil"])
+        self.assertEqual(hasil["jenis"], "Limit Aljabar")
+        self.assertTrue(_samakan_hasil(hasil["hasil_teks"], "0"))
+        judul = [l["judul"] for l in hasil["langkah"]]
+        self.assertGreaterEqual(len(judul), 7)
+        self.assertEqual(judul[0], "Identifikasi bentuk limit")
+        self.assertEqual(judul[1], "Tentukan teknik yang dipakai")
+        self.assertIn("Samakan penyebut pecahan pada penyebut", judul)
+        self.assertIn("Sederhanakan pembilang hasil penggabungan", judul)
+        self.assertTrue(any("0 / 1 = 0" in l["penjelasan"] for l in hasil["langkah"]))
+
+    def test_limit_aljabar_titik_hingga_hasil_pecahan_tanpa_latex_bocor(self) -> None:
+        hasil = selesaikan_limit_trigonometri(
+            "(x + 1)/(2*x + 4)", titik_str="0", variabel_str="x"
+        )
+        self.assertTrue(hasil["berhasil"])
+        self.assertTrue(_samakan_hasil(hasil["hasil_teks"], "1/4"))
+        self.assertTrue(any("1/4" in l["penjelasan"] for l in hasil["langkah"]))
+        self.assertFalse(any("\\frac" in l["penjelasan"] for l in hasil["langkah"]))
+
+    def test_limit_tak_hingga_dua_akar_selisih(self) -> None:
+        ekspresi = "sqrt(((x)^(2))-1) - sqrt(((x)^(2))+2x)"
+        positif = selesaikan_limit_tak_hingga(ekspresi, titik_str="oo", variabel_str="x")
+        self.assertTrue(positif["berhasil"])
+        self.assertTrue(_samakan_hasil(positif["hasil_teks"], "-1"))
+        negatif = selesaikan_limit_tak_hingga(ekspresi, titik_str="-oo", variabel_str="x")
+        self.assertTrue(negatif["berhasil"])
+        self.assertTrue(_samakan_hasil(negatif["hasil_teks"], "1"))
+
+    def test_limit_tak_hingga_akar_dibagi_pecahan_bertingkat(self) -> None:
+        import re
+
+        ekspresi = (
+            "((sqrt(((x)^(2))+6x)- x)/(((2x-1)/(x+1))-((x)/(x+2))))"
+        )
+        hasil = selesaikan_limit_tak_hingga(ekspresi, titik_str="oo", variabel_str="x")
+        self.assertTrue(hasil["berhasil"])
+        self.assertTrue(_samakan_hasil(hasil["hasil_teks"], "3"))
+        judul = [l["judul"] for l in hasil["langkah"]]
+        self.assertGreaterEqual(len(judul), 12)
+        self.assertIn("Identifikasi bentuk limit dan teknik yang dipakai", judul)
+        self.assertIn("Pembilang: kalikan dengan sekawan (A + B)", judul)
+        self.assertIn("Pembilang: substitusikan x → ∞ (k/xⁿ → 0)", judul)
+        self.assertIn("Penyebut: samakan penyebut dua pecahan", judul)
+        self.assertIn("Penyebut: tentukan limit dengan perbandingan derajat", judul)
+        self.assertIn("Gabungkan limit pembilang dan penyebut", judul)
+        self.assertIn("Tulis jawaban akhir", judul)
+        pola_bocor = re.compile(
+            r"\\(frac|sqrt|lim|text|infty|left|right)|\^\{|\d+\^\{|\{x→c|AccumBounds"
+        )
+        for langkah in hasil["langkah"]:
+            self.assertIsNone(
+                pola_bocor.search(langkah["penjelasan"]),
+                f"Bocoran LaTeX pada penjelasan: {langkah['penjelasan']}",
+            )
+
+    def test_limit_titik_nol_akar_negatif_bukan_bilangan_real(self) -> None:
+        hasil = selesaikan_limit_trigonometri(
+            "sqrt(((x)^(2))-1) - sqrt(((x)^(2))+2x)", titik_str="0", variabel_str="x"
+        )
+        self.assertFalse(hasil["berhasil"])
+        self.assertIsNone(hasil["hasil_teks"].strip() or None)
+        self.assertIn("bilangan real", hasil["error"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

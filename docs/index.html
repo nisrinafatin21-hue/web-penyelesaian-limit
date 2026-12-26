@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LimitSolution</title>
+  <meta name="theme-color" content="#5b21b6" />
+  <meta
+    name="description"
+    content="LimitSolution — kalkulator limit fungsi tak hingga, aljabar, dan trigonometri langkah demi langkah."
+  />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="static/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="static/icons/icon-192.png" />
+
+  <!-- Font bersih ala Wolfram|Alpha (dengan fallback sistem saat offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Source+Sans+3:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- KaTeX untuk merender output langkah matematika LaTeX (disajikan lokal) -->
+  <link rel="stylesheet" href="static/vendor/katex/katex.min.css" />
+  <script defer src="static/vendor/katex/katex.min.js"></script>
+
+  <!-- CSS ala Wolfram|Alpha Math Input (v=3 memaksa browser muat versi terbaru) -->
+  <link rel="stylesheet" href="static/css/style.css?v=3" />
+</head>
+<body>
+  <main id="top" class="wa-page">
+    <!-- HEADER LOGO ALA WOLFRAM|ALPHA -->
+    <header class="wa-hero-header">
+      <p class="wa-tagline">LIMIT FUNGSI TAK HINGGA & LIMIT FUNGSI TRIGONOMETRI <em>JOSJIS</em></p>
+      <a href="#top" id="brand-reset" class="wa-brand" aria-label="LimitSolution Beranda">
+        <svg class="wa-starburst" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+          <defs>
+            <linearGradient id="waLogoGrad" x1="10%" y1="0%" x2="90%" y2="100%">
+              <stop offset="0%" stop-color="#ff6a00" />
+              <stop offset="55%" stop-color="#dd1100" />
+              <stop offset="100%" stop-color="#b80000" />
+            </linearGradient>
+          </defs>
+          <polygon fill="url(#waLogoGrad)" points="32,2 38.5,14.5 52.5,10 46.5,23 61,28 48,36.5 54,50 40,46.5 34,61 26.5,48.5 12.5,53.5 17.5,39.5 3,34.5 15.5,26 10,12 24,16" />
+          <polygon fill="#ff9e43" opacity="0.4" points="32,12 36,22 46,20 40,29 48,36 37,37 33,47 28,38 18,41 22,31 15,24 26,23" />
+          <circle cx="32" cy="32" r="4.2" fill="#ffffff" opacity="0.92" />
+        </svg>
+        <span class="wa-wordmark"><span class="wm-red">Limit</span><span class="wm-orange">Solution</span></span>
+      </a>
+    </header>
+
+    <!-- AREA KOTAK INPUT UTAMA (BORDER UNGU GANDA) -->
+    <section class="wa-input-section" aria-label="Editor input limit">
+      <form id="solver-form" class="wa-input-wrapper" novalidate>
+        <input type="hidden" id="input-jenis" name="jenis" value="trigonometri" />
+
+        <!-- KOTAK UNGU ROUNDED -->
+        <div id="wa-query-box" class="wa-query-box">
+          <!-- Prefiks limit visual: lim / x -> 0 -->
+          <div class="wa-lim-block" aria-label="Pengaturan variabel dan nilai pendekatan limit">
+            <span class="wa-lim-word">lim</span>
+            <div class="wa-lim-sub">
+              <select id="input-variabel" name="variabel" class="wa-lim-var" title="Pilih variabel limit" aria-label="Variabel limit">
+                
+                <option value="x" selected>x</option>
+                
+                <option value="y" >y</option>
+                
+                <option value="z" >z</option>
+                
+                <option value="t" >t</option>
+                
+                <option value="n" >n</option>
+                
+                <option value="u" >u</option>
+                
+                <option value="h" >h</option>
+                
+                <option value="a" >a</option>
+                
+              </select>
+              <span class="wa-lim-arrow" aria-hidden="true">→</span>
+              <input
+                type="text"
+                id="input-titik"
+                name="titik"
+                class="wa-lim-point"
+                value="0"
+                placeholder="0"
+                title="Tujuan limit (contoh: 0, pi/4, 2, oo, -oo)"
+                aria-label="Nilai pendekatan limit"
+                autocomplete="off"
+                spellcheck="false"
+                required
+              />
+            </div>
+          </div>
+
+          <!-- STAGE 1: MATH INPUT VISUAL (DEFAULT AKTIF) -->
+          <div id="math-input-stage" class="math-stage" role="group" aria-label="Editor rumus visual"></div>
+
+          <!-- STAGE 2: NATURAL LANGUAGE PLAIN TEXT -->
+          <input
+            type="text"
+            id="nl-input"
+            class="nl-text-input"
+            placeholder="Ketik ekspresi, contoh: lim x->0 (1 - cos(4x))/x^2  atau  (3x^2+2x-1)/(2x^2-x+5)"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Input ekspresi teks biasa"
+            hidden
+          />
+
+          <!-- TOMBOL AKSI KANAN: Undo, Clear (×), Submit (=) -->
+          <div class="wa-box-actions">
+            <button type="button" id="btn-undo" class="wa-icon-btn" title="Urungkan perubahan (Undo)" aria-label="Urungkan" hidden>↶</button>
+            <button type="button" id="btn-clear-input" class="wa-clear-btn" title="Bersihkan input" aria-label="Bersihkan input">×</button>
+            <button type="submit" id="btn-hitung" class="wa-equals-btn" title="Hitung limit (Enter)" aria-label="Hitung limit">
+              <span class="eq-symbol" aria-hidden="true">=</span>
+              <span class="eq-spinner" aria-hidden="true" hidden></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- BARIS TAB: MODE (KIRI) & KATEGORI PALETTE (KANAN) -->
+        <div class="wa-controls-row">
+          <div class="wa-mode-tabs" role="tablist" aria-label="Mode penulisan">
+            <button type="button" id="mode-natural" class="wa-mode-btn" role="tab" aria-selected="false">
+              <span class="mode-icon" aria-hidden="true">☀</span>
+              <span>Natural Language</span>
+            </button>
+            <button type="button" id="mode-math" class="wa-mode-btn is-active" role="tab" aria-selected="true">
+              <span class="mode-icon mode-math-glyph" aria-hidden="true">∫<sup>π</sup><sub>Σ</sub></span>
+              <span>Math Input</span>
+            </button>
+            <button type="button" id="btn-open-help" class="wa-tool-btn" title="Panduan format penulisan" aria-label="Panduan format">?</button>
+            <a href="#examples-pod" class="wa-tool-link" title="Lihat daftar contoh soal">Contoh</a>
+          </div>
+
+          <!-- TAB KATEGORI TOMBOL MATEMATIKA (MENYATU KE PITA UNGU DI BAWAH) -->
+          <div id="palette-tabs" class="wa-palette-tabs" role="tablist" aria-label="Kategori simbol matematika">
+            <button type="button" class="wa-ptab is-active" data-tab="utama" role="tab" aria-selected="true" title="Paling sering dipakai">★</button>
+            <button type="button" class="wa-ptab" data-tab="akar" role="tab" aria-selected="false" title="Pangkat &amp; Akar">√</button>
+            <button type="button" class="wa-ptab" data-tab="limit" role="tab" aria-selected="false" title="Limit &amp; Variabel">lim</button>
+            <button type="button" class="wa-ptab" data-tab="aljabar" role="tab" aria-selected="false" title="Aljabar, Pecahan &amp; Kurung">( )</button>
+            <button type="button" class="wa-ptab" data-tab="trig" role="tab" aria-selected="false" title="Fungsi Trigonometri">∿</button>
+            <button type="button" class="wa-ptab" data-tab="konstanta" role="tab" aria-selected="false" title="Konstanta &amp; Sudut Istimewa">αω</button>
+            <button type="button" class="wa-ptab" data-tab="lainnya" role="tab" aria-selected="false" title="Template Cepat Limit">•••</button>
+          </div>
+        </div>
+
+        <!-- PITA PALETTE UNGU PENUH (ISI DI-RENDER DINAMIS SESUAI TAB) -->
+        <div id="palette-ribbon" class="wa-palette-ribbon" role="toolbar" aria-label="Tombol simbol matematika">
+          <div id="palette-buttons" class="wa-palette-inner"></div>
+        </div>
+
+        <!-- BARIS PREVIEW EKSPRESI SYMPY SECARA LANGSUNG -->
+        <div class="wa-preview-bar">
+          <div class="wa-preview-left">
+            <span class="wa-preview-label">Ekspresi SymPy:</span>
+            <code id="live-sympy-preview">lim x → 0</code>
+            <span id="live-mode-badge" class="wa-route-badge">Limit Trigonometri</span>
+          </div>
+          <span class="wa-preview-hint">Tab / panah untuk pindah kotak · Enter untuk hitung</span>
+        </div>
+      </form>
+
+      <!-- BARIS CONTOH CEPAT -->
+      <div class="wa-suggestions">
+        <span class="wa-sug-label">Coba cepat:</span>
+        <button type="button" class="suggestion-chip" data-jenis="trigonometri" data-ekspresi="(1 - cos(4x))/x^2" data-titik="0" data-variabel="x">(1 − cos 4x)/x²</button>
+        <button type="button" class="suggestion-chip" data-jenis="tak_hingga" data-ekspresi="(3x^2 + 2x - 1)/(2x^2 - x + 5)" data-titik="oo" data-variabel="x">(3x²+2x−1)/(2x²−x+5)</button>
+        <button type="button" class="suggestion-chip" data-jenis="tak_hingga" data-ekspresi="sqrt(x^2 + 4x + 1) - sqrt(x^2 - 2x + 3)" data-titik="-oo" data-variabel="x">√(x²+4x+1)−√(x²−2x+3)</button>
+        <button type="button" class="suggestion-chip" data-jenis="trigonometri" data-ekspresi="sin^2(3x)/(x*tan(2x))" data-titik="0" data-variabel="x">sin²(3x)/(x·tan(2x))</button>
+      </div>
+
+      <!-- ERROR POD -->
+      <div id="error-box" class="wa-alert" role="alert" hidden>
+        <span class="wa-alert-icon" aria-hidden="true">!</span>
+        <p id="error-message"></p>
+        <button type="button" id="btn-dismiss-error" class="wa-alert-close" aria-label="Tutup pesan error">×</button>
+      </div>
+
+      <!-- HELP / FORMAT POD -->
+      <div id="help-panel" class="wa-pod wa-help-pod" hidden>
+        <div class="pod-header">
+          <span class="pod-title">Panduan Penggunaan Math Input &amp; Natural Language</span>
+          <button type="button" id="btn-close-help" class="pod-action">Tutup</button>
+        </div>
+        <div class="pod-body help-grid">
+          <div>
+            <strong>Mode Math Input (Kotak Visual)</strong>
+            <ul>
+              <li>Kotak <strong>biru</strong> = kotak aktif; kotak <strong>kuning</strong> = kotak kosong menunggu isi.</li>
+              <li>Klik tombol di pita ungu (<code>□/□</code>, <code>□^□</code>, <code>√□</code>, <code>sin</code>, dll.) untuk menyisipkan template di dalam kotak aktif.</li>
+              <li>Gunakan <code>Tab</code>, <code>Shift+Tab</code>, atau panah untuk berpindah kotak; <code>Backspace</code> di kotak kosong menghapus template.</li>
+            </ul>
+          </div>
+          <div>
+            <strong>Mode Natural Language &amp; Shortcut</strong>
+            <ul>
+              <li>Ketik langsung seperti <code>lim x-&gt;0 sin(3x)/(2x)</code> atau <code>lim x-&gt;oo (3x^2+1)/(x^2)</code>.</li>
+              <li>Gunakan <code>oo</code> / <code>∞</code> dan <code>-oo</code> / <code>-∞</code> untuk limit tak hingga, serta <code>pi</code> / <code>π</code> untuk sudut trigonometri.</li>
+              <li>Klik tab <strong>lim</strong> untuk mengganti titik pendekatan (<code>→0</code>, <code>→+∞</code>, <code>→-∞</code>, <code>→π/4</code>) dan variabel (<code>x</code>, <code>t</code>, <code>n</code>, dst.).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AREA HASIL (PODS ALA WOLFRAM|ALPHA) -->
+    <section id="results-area" class="wa-results-container" aria-live="polite">
+      <div id="loading-pod" class="wa-pod loading-pod" hidden>
+        <div class="wa-spinner" aria-hidden="true"></div>
+        <span>Menghitung secara simbolik dengan SymPy…</span>
+      </div>
+
+      <div id="result-content" class="pods-stack" hidden>
+        <!-- POD 1: Input interpretation -->
+        <article class="wa-pod">
+          <div class="pod-header">
+            <span class="pod-title">Input interpretation</span>
+            <div class="pod-actions">
+              <span id="result-jenis" class="pod-tag">Limit Trigonometri</span>
+            </div>
+          </div>
+          <div class="pod-body math-pod-body">
+            <div id="result-soal" class="math-render"></div>
+          </div>
+        </article>
+
+        <!-- POD 2: Result -->
+        <article class="wa-pod pod-result">
+          <div class="pod-header">
+            <span class="pod-title">Result</span>
+            <div class="pod-actions">
+              <button type="button" id="btn-toggle-plain" class="pod-action">Plain text</button>
+              <button type="button" id="btn-salin-latex" class="pod-action">Copy LaTeX</button>
+              <button type="button" id="btn-toggle-steps" class="pod-action-purple" aria-expanded="true">Hide steps</button>
+            </div>
+          </div>
+          <div class="pod-body math-pod-body">
+            <div id="result-akhir" class="math-render result-big"></div>
+            <div id="plain-text-box" class="plain-text-box" hidden>
+              <span class="plain-label">Plain text:</span>
+              <code id="result-teks"></code>
+            </div>
+          </div>
+        </article>
+
+        <!-- POD 3: Step-by-step solution -->
+        <article id="steps-pod" class="wa-pod">
+          <div class="pod-header">
+            <span class="pod-title">Step-by-step solution</span>
+            <div class="pod-actions">
+              <span id="steps-counter" class="pod-meta"></span>
+              <button type="button" id="btn-step-mode" class="pod-action">Tampilkan satu per satu</button>
+              <button type="button" id="btn-next-step" class="pod-action-purple" hidden>Langkah berikutnya →</button>
+            </div>
+          </div>
+          <div class="pod-body">
+            <ol id="steps-list" class="steps-timeline"></ol>
+          </div>
+        </article>
+      </div>
+
+      <!-- POD RIWAYAT -->
+      <article id="history-pod" class="wa-pod" hidden>
+        <div class="pod-header">
+          <span class="pod-title">Recent queries</span>
+          <div class="pod-actions">
+            <button type="button" id="btn-clear-history" class="pod-action">Bersihkan riwayat</button>
+          </div>
+        </div>
+        <div class="pod-body">
+          <div id="history-list" class="history-strip"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- KATALOG CONTOH SOAL -->
+    <section id="examples-pod" class="examples-directory" aria-label="Kategori contoh soal">
+      <div class="directory-head">
+        <h2>Jelajahi Contoh Soal</h2>
+        <p>Klik salah satu contoh untuk langsung memuat bentuk visualnya ke dalam kotak Math Input dan menghitung hasilnya.</p>
+      </div>
+
+      <div class="directory-columns">
+        <div class="category-box cat-orange">
+          <div class="category-head">
+            <span class="cat-icon" aria-hidden="true">∞</span>
+            <div>
+              <h3>Limit Fungsi Tak Hingga</h3>
+              <small>Polinomial, akar sekawan, &amp; Teorema Apit</small>
+            </div>
+          </div>
+          <div class="category-list">
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="tak_hingga"
+              data-ekspresi="(3x^2 + 2x - 1)/(2x^2 - x + 5)"
+              data-titik="oo"
+              data-variabel="x"
+            >
+              <span class="ex-title">Pecahan Polinomial (Derajat Sama)</span>
+              <code class="ex-expr">lim (x→∞) (3x² + 2x - 1)/(2x² - x + 5)</code>
+              <span class="ex-target">Hasil: 3/2</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="tak_hingga"
+              data-ekspresi="(5x + 1)/(x^2 - 4)"
+              data-titik="oo"
+              data-variabel="x"
+            >
+              <span class="ex-title">Pecahan Polinomial (Pembilang lebih kecil)</span>
+              <code class="ex-expr">lim (x→∞) (5x + 1)/(x² - 4)</code>
+              <span class="ex-target">Hasil: 0</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="tak_hingga"
+              data-ekspresi="(2x^3 - x)/(x^2 + 1)"
+              data-titik="-oo"
+              data-variabel="x"
+            >
+              <span class="ex-title">Pecahan Polinomial (Pembilang lebih besar, -∞)</span>
+              <code class="ex-expr">lim (x→-∞) (2x³ - x)/(x² + 1)</code>
+              <span class="ex-target">Hasil: -∞</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="tak_hingga"
+              data-ekspresi="sqrt(x^2 + 4x + 1) - sqrt(x^2 - 2x + 3)"
+              data-titik="oo"
+              data-variabel="x"
+            >
+              <span class="ex-title">Selisih Akar (x → +∞)</span>
+              <code class="ex-expr">lim (x→∞) √(x² + 4x + 1) - √(x² - 2x + 3)</code>
+              <span class="ex-target">Hasil: 3</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="tak_hingga"
+              data-ekspresi="sqrt(x^2 + 4x + 1) - sqrt(x^2 - 2x + 3)"
+              data-titik="-oo"
+              data-variabel="x"
+            >
+              <span class="ex-title">Selisih Akar (x → -∞)</span>
+              <code class="ex-expr">lim (x→-∞) √(x² + 4x + 1) - √(x² - 2x + 3)</code>
+              <span class="ex-target">Hasil: -3</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="tak_hingga"
+              data-ekspresi="sqrt(4x^2 + 6x) - 2x"
+              data-titik="oo"
+              data-variabel="x"
+            >
+              <span class="ex-title">Selisih Akar dengan Polinomial</span>
+              <code class="ex-expr">lim (x→∞) √(4x² + 6x) - 2x</code>
+              <span class="ex-target">Hasil: 3/2</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="tak_hingga"
+              data-ekspresi="sqrt(4x^2 + 1)/(x - 3)"
+              data-titik="-oo"
+              data-variabel="x"
+            >
+              <span class="ex-title">Pecahan Akar (x → -∞)</span>
+              <code class="ex-expr">lim (x→-∞) √(4x² + 1)/(x - 3)</code>
+              <span class="ex-target">Hasil: -2</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="tak_hingga"
+              data-ekspresi="sin(x)/x"
+              data-titik="oo"
+              data-variabel="x"
+            >
+              <span class="ex-title">Teorema Apit (Trigonometri di Tak Hingga)</span>
+              <code class="ex-expr">lim (x→∞) sin(x)/x</code>
+              <span class="ex-target">Hasil: 0</span>
+            </button>
+            
+          </div>
+        </div>
+
+        <div class="category-box cat-purple">
+          <div class="category-head">
+            <span class="cat-icon" aria-hidden="true">sin</span>
+            <div>
+              <h3>Limit Fungsi Trigonometri</h3>
+              <small>Sifat dasar, identitas kosinus, &amp; L'Hôpital</small>
+            </div>
+          </div>
+          <div class="category-list">
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="trigonometri"
+              data-ekspresi="sin(3x)/(2x)"
+              data-titik="0"
+              data-variabel="x"
+            >
+              <span class="ex-title">Sifat Dasar Sinus</span>
+              <code class="ex-expr">lim (x→0) sin(3x)/(2x)</code>
+              <span class="ex-target">Hasil: 3/2</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="trigonometri"
+              data-ekspresi="tan(4x)/sin(2x)"
+              data-titik="0"
+              data-variabel="x"
+            >
+              <span class="ex-title">Perbandingan Tangen dan Sinus</span>
+              <code class="ex-expr">lim (x→0) tan(4x)/sin(2x)</code>
+              <span class="ex-target">Hasil: 2</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="trigonometri"
+              data-ekspresi="sin^2(3x)/(x*tan(2x))"
+              data-titik="0"
+              data-variabel="x"
+            >
+              <span class="ex-title">Pangkat Sinus</span>
+              <code class="ex-expr">lim (x→0) sin²(3x)/(x·tan(2x))</code>
+              <span class="ex-target">Hasil: 9/2</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="trigonometri"
+              data-ekspresi="(1 - cos(4x))/x^2"
+              data-titik="0"
+              data-variabel="x"
+            >
+              <span class="ex-title">Identitas Setengah Sudut Kosinus</span>
+              <code class="ex-expr">lim (x→0) (1 - cos(4x))/x²</code>
+              <span class="ex-target">Hasil: 8</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="trigonometri"
+              data-ekspresi="(cos(2x) - cos(6x))/x^2"
+              data-titik="0"
+              data-variabel="x"
+            >
+              <span class="ex-title">Selisih Kosinus</span>
+              <code class="ex-expr">lim (x→0) (cos(2x) - cos(6x))/x²</code>
+              <span class="ex-target">Hasil: 16</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="trigonometri"
+              data-ekspresi="(tan(x) - sin(x))/x^3"
+              data-titik="0"
+              data-variabel="x"
+            >
+              <span class="ex-title">Pengurangan Tangen dan Sinus</span>
+              <code class="ex-expr">lim (x→0) (tan(x) - sin(x))/x³</code>
+              <span class="ex-target">Hasil: 1/2</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="trigonometri"
+              data-ekspresi="sin(x - 2)/(x^2 - 4)"
+              data-titik="2"
+              data-variabel="x"
+            >
+              <span class="ex-title">Pergeseran Titik (x → 2)</span>
+              <code class="ex-expr">lim (x→2) sin(x - 2)/(x² - 4)</code>
+              <span class="ex-target">Hasil: 1/4</span>
+            </button>
+            
+            <button
+              type="button"
+              class="example-row"
+              data-jenis="trigonometri"
+              data-ekspresi="cos(2x)/(cos(x) - sin(x))"
+              data-titik="pi/4"
+              data-variabel="x"
+            >
+              <span class="ex-title">Sudut Istimewa (Aturan L&#39;Hôpital)</span>
+              <code class="ex-expr">lim (x→π/4) cos(2x)/(cos(x) - sin(x))</code>
+              <span class="ex-target">Hasil: sqrt(2)</span>
+            </button>
+            
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Disusun oleh <strong>Kelompok 1</strong></p>
+  </footer>
+
+  <script>window.LIMITSOLUTION_STATIC = true;</script>
+  <script src="static/js/pyodide-bridge.js"></script>
+  <script src="static/js/app.js?v=3"></script>
+</body>
+</html>

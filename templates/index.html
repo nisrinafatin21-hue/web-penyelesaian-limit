@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LimitSolution</title>
+  <meta name="theme-color" content="#5b21b6" />
+  <meta
+    name="description"
+    content="LimitSolution — kalkulator limit fungsi tak hingga, aljabar, dan trigonometri langkah demi langkah."
+  />
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}" />
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}" />
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}" />
 
   <!-- Font bersih ala Wolfram|Alpha (dengan fallback sistem saat offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,9 +21,9 @@
     rel="stylesheet"
   />
 
-  <!-- KaTeX untuk merender output langkah matematika LaTeX -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.css" />
-  <script defer src="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.js"></script>
+  <!-- KaTeX untuk merender output langkah matematika LaTeX (disajikan lokal) -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}" />
+  <script defer src="{{ url_for('static', filename='vendor/katex/katex.min.js') }}"></script>
 
   <!-- CSS ala Wolfram|Alpha Math Input (v=3 memaksa browser muat versi terbaru) -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=3) }}" />
@@ -25,7 +33,7 @@
     <!-- HEADER LOGO ALA WOLFRAM|ALPHA -->
     <header class="wa-hero-header">
       <p class="wa-tagline">LIMIT FUNGSI TAK HINGGA & LIMIT FUNGSI TRIGONOMETRI <em>JOSJIS</em></p>
-      <a href="#top" id="brand-reset" class="wa-brand" aria-label="LimitFungsi Beranda">
+      <a href="#top" id="brand-reset" class="wa-brand" aria-label="LimitSolution Beranda">
         <svg class="wa-starburst" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
           <defs>
             <linearGradient id="waLogoGrad" x1="10%" y1="0%" x2="90%" y2="100%">
@@ -124,7 +132,7 @@
             <button type="button" class="wa-ptab" data-tab="aljabar" role="tab" aria-selected="false" title="Aljabar, Pecahan &amp; Kurung">( )</button>
             <button type="button" class="wa-ptab" data-tab="trig" role="tab" aria-selected="false" title="Fungsi Trigonometri">∿</button>
             <button type="button" class="wa-ptab" data-tab="konstanta" role="tab" aria-selected="false" title="Konstanta &amp; Sudut Istimewa">αω</button>
-            <button type="button" class="wa-ptab" data-tab="lainnya" role="tab" aria-selected="false" title="Logaritma, Eksponen &amp; Template Cepat">•••</button>
+            <button type="button" class="wa-ptab" data-tab="lainnya" role="tab" aria-selected="false" title="Template Cepat Limit">•••</button>
           </div>
         </div>
 
@@ -171,7 +179,7 @@
             <strong>Mode Math Input (Kotak Visual)</strong>
             <ul>
               <li>Kotak <strong>biru</strong> = kotak aktif; kotak <strong>kuning</strong> = kotak kosong menunggu isi.</li>
-              <li>Klik tombol di pita ungu (<code>□/□</code>, <code>□^□</code>, <code>√□</code>, <code>∛□</code>, <code>sin</code>, dll.) untuk menyisipkan template di dalam kotak aktif.</li>
+              <li>Klik tombol di pita ungu (<code>□/□</code>, <code>□^□</code>, <code>√□</code>, <code>sin</code>, dll.) untuk menyisipkan template di dalam kotak aktif.</li>
               <li>Gunakan <code>Tab</code>, <code>Shift+Tab</code>, atau panah untuk berpindah kotak; <code>Backspace</code> di kotak kosong menghapus template.</li>
             </ul>
           </div>
