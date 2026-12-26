@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LimitSolution</title>
+  <meta name="theme-color" content="#5b21b6" />
+  <meta
+    name="description"
+    content="LimitSolution — kalkulator limit fungsi tak hingga, aljabar, dan trigonometri langkah demi langkah."
+  />
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}" />
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}" />
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}" />
 
   <!-- Font bersih ala Wolfram|Alpha (dengan fallback sistem saat offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,9 +21,9 @@
     rel="stylesheet"
   />
 
-  <!-- KaTeX untuk merender output langkah matematika LaTeX -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.css" />
-  <script defer src="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.js"></script>
+  <!-- KaTeX untuk merender output langkah matematika LaTeX (disajikan lokal) -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}" />
+  <script defer src="{{ url_for('static', filename='vendor/katex/katex.min.js') }}"></script>
 
   <!-- CSS ala Wolfram|Alpha Math Input (v=3 memaksa browser muat versi terbaru) -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=3) }}" />

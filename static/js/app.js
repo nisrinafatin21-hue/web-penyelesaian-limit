@@ -1530,6 +1530,12 @@
     if (slotOrder[0]) setActiveSlotVisual(slotOrder[0]);
     updatePreview();
     renderRiwayat();
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      });
+    }
   }
 
   if (document.readyState === "loading") {

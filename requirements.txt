@@ -1,2 +1,4 @@
-Flask
-SymPy
+Flask>=3.0,<4
+SymPy>=1.14,<2
+gunicorn>=22,<24
+waitress>=3.0,<4

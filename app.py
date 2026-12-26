@@ -4,6 +4,7 @@ Jalankan dari folder utama proyek (proyek_kalkulus/):
     python app.py
 """
 
+import os
 from typing import Any, Dict, List
 
 from flask import Flask, jsonify, render_template, request
@@ -37,6 +38,22 @@ def index():
         contoh_tak_hingga=CONTOH_LIMIT_TAK_HINGGA,
         contoh_trigonometri=CONTOH_LIMIT_TRIGONOMETRI,
     )
+
+
+@app.route("/healthz", methods=["GET"])
+def healthz():
+    """Endpoint pemeriksaan kesehatan layanan untuk hosting."""
+    return jsonify({"status": "ok"})
+
+
+@app.route("/sw.js", methods=["GET"])
+def service_worker():
+    """Menyajikan service worker PWA dengan cakupan seluruh aplikasi."""
+    resp = app.send_static_file("sw.js")
+    resp.headers["Content-Type"] = "application/javascript; charset=utf-8"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @app.route("/api/contoh", methods=["GET"])
@@ -109,4 +126,7 @@ def api_solve():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, host="127.0.0.1", port=5000)
+    port = int(os.environ.get("PORT", "5000"))
+    host = os.environ.get("HOST", "127.0.0.1")
+    debug = os.environ.get("FLASK_DEBUG", "0") == "1"
+    app.run(debug=debug, host=host, port=port)
