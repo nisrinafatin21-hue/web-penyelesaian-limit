@@ -48,6 +48,115 @@ def _teks_expr(expr: sp.Expr) -> str:
     return str(expr).replace("**", "^").replace("*", "·")
 
 
+def _mengandung_trig(expr: sp.Expr) -> bool:
+    return bool(expr.has(sp.sin, sp.cos, sp.tan, sp.cot, sp.sec, sp.csc, sp.asin, sp.acos, sp.atan))
+
+
+def _langkah_aljabar_titik_hingga(
+    expr: sp.Expr,
+    var: sp.Symbol,
+    titik: sp.Expr,
+    soal_latex: str,
+    hasil_latex: str,
+) -> Optional[List[Dict[str, str]]]:
+    num, den = sp.fraction(expr)
+    if den == 0 or num.has(sp.sin, sp.cos, sp.tan, sp.cot, sp.sec, sp.csc):
+        return None
+    try:
+        num0 = sp.simplify(num.subs(var, titik))
+        den0 = sp.simplify(den.subs(var, titik))
+    except Exception:
+        return None
+    if num0 in (sp.nan, sp.zoo, sp.oo, -sp.oo) or den0 in (sp.nan, sp.zoo, sp.oo, -sp.oo):
+        return None
+    if num0 == 0 and den0 == 0:
+        return None
+
+    var_latex = sp.latex(var)
+    titik_latex = sp.latex(titik)
+    titik_teks = _teks_expr(titik)
+    bentuk_awal = rf"\frac{{{sp.latex(num)}}}{{{sp.latex(den)}}}"
+    langkah = [
+        _buat_langkah(
+            "Identifikasi bentuk limit",
+            f"Kita mencari limit saat {var} → {titik_teks}. Uji substitusi cepat: "
+            f"pembilang menuju {_teks_expr(num0)} dan penyebut menuju {_teks_expr(den0)}, "
+            f"sehingga bentuknya {_teks_expr(num0)}/{_teks_expr(den0)} "
+            "bukan bentuk tak tentu 0/0.",
+            soal_latex,
+        ),
+        _buat_langkah(
+            "Tentukan teknik yang dipakai",
+            "Teknik: substitusi langsung dengan menyederhanakan pecahan pada penyebut terlebih dahulu. "
+            "Perbandingan derajat, faktorisasi, dan perkalian sekawan tidak diperlukan karena "
+            "bentuknya bukan 0/0 maupun ∞ − ∞; analisis tanda tidak diperlukan karena "
+            "titik pendekatan bukan tak hingga.",
+            bentuk_awal,
+        ),
+        _buat_langkah(
+            "Hitung nilai pembilang",
+            f"Substitusikan {var} = {titik_teks} ke pembilang: "
+            f"{_teks_expr(num)} menjadi {_teks_expr(num0)}.",
+            rf"{sp.latex(num)}\big|_{{{var_latex} = {titik_latex}}} = {sp.latex(num0)}",
+        ),
+    ]
+
+    den_bergabung = sp.together(den)
+    den_num_raw, den_den = sp.fraction(den_bergabung)
+    ada_pecahan = any(p.exp.is_negative for p in den.atoms(sp.Pow))
+    if den.has(sp.Add) and ada_pecahan and den_den != 1:
+        den_num = sp.expand(den_num_raw)
+        langkah.append(
+            _buat_langkah(
+                "Samakan penyebut pecahan pada penyebut",
+                f"Gabungkan suku-suku penyebut dengan penyebut bersama {_teks_expr(den_den)}.",
+                rf"{sp.latex(den)} = {sp.latex(den_bergabung)}",
+            )
+        )
+        langkah.append(
+            _buat_langkah(
+                "Sederhanakan pembilang hasil penggabungan",
+                f"Hitung pembilang gabungannya menjadi {_teks_expr(den_num)}.",
+                rf"{sp.latex(den_bergabung)} = \frac{{{sp.latex(den_num)}}}{{{sp.latex(den_den)}}}",
+            )
+        )
+        langkah.append(
+            _buat_langkah(
+                "Substitusikan nilai pendekatan ke penyebut",
+                f"Ganti {var} dengan {titik_teks} pada penyebut gabungan: "
+                f"nilainya menjadi {_teks_expr(den0)}.",
+                rf"\left.{sp.latex(den_bergabung)}\right|_{{{var_latex} = {titik_latex}}} "
+                rf"= \frac{{{sp.latex(den_num.subs(var, titik))}}}{{{sp.latex(den_den.subs(var, titik))}}}"
+                rf" = {sp.latex(den0)}",
+            )
+        )
+    else:
+        langkah.append(
+            _buat_langkah(
+                "Substitusikan nilai pendekatan ke penyebut",
+                f"Ganti {var} dengan {titik_teks} pada penyebut: "
+                f"{_teks_expr(den)} menjadi {_teks_expr(den0)}.",
+                rf"{sp.latex(den)}\big|_{{{var_latex} = {titik_latex}}} = {sp.latex(den0)}",
+            )
+        )
+
+    langkah.extend(
+        [
+            _buat_langkah(
+                "Bagi hasil pembilang dengan penyebut",
+                f"Diperoleh {_teks_expr(num0)} / {_teks_expr(den0)} = {_teks_expr(num0 / den0)}.",
+                rf"\frac{{{sp.latex(num0)}}}{{{sp.latex(den0)}}} = {sp.latex(sp.simplify(num0 / den0))}",
+            ),
+            _buat_langkah(
+                "Tulis hasil akhir",
+                f"Nilai limit yang diperoleh adalah {_teks_expr(sp.simplify(num0 / den0))}.",
+                rf"{soal_latex} = {hasil_latex}",
+            ),
+        ]
+    )
+    return langkah
+
+
 def _format_jumlah_latex(daftar_ekspresi: List[sp.Expr]) -> str:
     """Menggabungkan daftar suku ke LaTeX dengan tanda '+'/'-' yang rapi."""
     bagian: List[str] = []
@@ -484,7 +593,7 @@ def selesaikan_limit_trigonometri(
     titik_str: str = "0",
     variabel_str: str = "x",
 ) -> Dict[str, Any]:
-    """Menyelesaikan limit fungsi trigonometri secara langkah demi langkah."""
+    """Menyelesaikan limit pada titik hingga (trigonometri maupun aljabar) secara bertahap."""
     try:
         expr, var = parse_ekspresi(ekspresi_str, variabel=variabel_str)
         titik = parse_nilai_pendekatan(titik_str, mode="trigonometri")
@@ -502,6 +611,7 @@ def selesaikan_limit_trigonometri(
     var_latex = sp.latex(var)
     titik_latex = sp.latex(titik)
     soal_latex = rf"\lim_{{{var_latex} \to {titik_latex}}} \left({sp.latex(expr)}\right)"
+    jenis_label = "Limit Trigonometri" if _mengandung_trig(expr) else "Limit Aljabar"
 
     try:
         if titik in (sp.oo, -sp.oo):
@@ -553,7 +663,7 @@ def selesaikan_limit_trigonometri(
                 ]
                 return {
                     "berhasil": True,
-                    "jenis": "Limit Trigonometri",
+                    "jenis": jenis_label,
                     "soal_latex": soal_latex,
                     "hasil_latex": r"\text{Tidak ada}",
                     "hasil_teks": "Tidak ada",
@@ -563,7 +673,7 @@ def selesaikan_limit_trigonometri(
     except Exception as exc:
         return {
             "berhasil": False,
-            "jenis": "Limit Trigonometri",
+            "jenis": jenis_label,
             "soal_latex": soal_latex,
             "hasil_latex": "",
             "hasil_teks": "",
@@ -621,13 +731,30 @@ def selesaikan_limit_trigonometri(
             ]
         return {
             "berhasil": True,
-            "jenis": "Limit Trigonometri",
+            "jenis": jenis_label,
             "soal_latex": soal_latex,
             "hasil_latex": hasil_latex,
             "hasil_teks": hasil_teks,
             "langkah": langkah,
             "error": None,
         }
+
+    if (
+        titik not in (sp.oo, -sp.oo)
+        and not isinstance(hasil_akhir, AccumBounds)
+        and not _mengandung_trig(expr)
+    ):
+        aljabar = _langkah_aljabar_titik_hingga(expr, var, titik, soal_latex, hasil_latex)
+        if aljabar is not None:
+            return {
+                "berhasil": True,
+                "jenis": jenis_label,
+                "soal_latex": soal_latex,
+                "hasil_latex": hasil_latex,
+                "hasil_teks": hasil_teks,
+                "langkah": aljabar,
+                "error": None,
+            }
 
     apit_finite = _langkah_apit_terbatas(expr, var, titik, hasil_akhir, soal_latex, hasil_latex)
     if apit_finite is None and not isinstance(hasil_akhir, AccumBounds):
@@ -661,7 +788,7 @@ def selesaikan_limit_trigonometri(
             )
             return {
                 "berhasil": True,
-                "jenis": "Limit Trigonometri",
+                "jenis": jenis_label,
                 "soal_latex": soal_latex,
                 "hasil_latex": hasil_latex,
                 "hasil_teks": hasil_teks,
@@ -858,7 +985,7 @@ def selesaikan_limit_trigonometri(
                 )
                 return {
                     "berhasil": True,
-                    "jenis": "Limit Trigonometri",
+                    "jenis": jenis_label,
                     "soal_latex": soal_latex,
                     "hasil_latex": hasil_latex,
                     "hasil_teks": hasil_teks,
@@ -911,7 +1038,7 @@ def selesaikan_limit_trigonometri(
                     )
                     return {
                         "berhasil": True,
-                        "jenis": "Limit Trigonometri",
+                        "jenis": jenis_label,
                         "soal_latex": soal_latex,
                         "hasil_latex": hasil_latex,
                         "hasil_teks": hasil_teks,
@@ -998,7 +1125,7 @@ def selesaikan_limit_trigonometri(
 
     return {
         "berhasil": True,
-        "jenis": "Limit Trigonometri",
+        "jenis": jenis_label,
         "soal_latex": soal_latex,
         "hasil_latex": hasil_latex,
         "hasil_teks": hasil_teks,

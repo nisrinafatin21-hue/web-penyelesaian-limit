@@ -328,10 +328,13 @@ def _langkah_rasionalisasi(
 
     langkah: List[Dict[str, str]] = [
         _buat_langkah(
-            "Tulis soal dan arah pendekatan",
+            "Identifikasi bentuk limit dan teknik yang dipakai",
             f"Kita mencari limit saat {var} → {_format_batas(titik)[1]}. "
-            "Kedua kelompok suku membesar tanpa batas (menuju +∞) sehingga selisihnya "
-            "membentuk tak tentu ∞ − ∞; langsung substitusi tidak memungkinkan.",
+            "Kedua kelompok akar membesar tanpa batas sehingga selisihnya membentuk tak tentu ∞ − ∞; "
+            "substitusi langsung tidak memungkinkan. Teknik: perkalian dengan sekawan (A + B), "
+            "lalu pemfaktoran/penyederhanaan. "
+            + ("Analisis tanda diperlukan karena x mendekati negatif tak hingga."
+               if titik == -sp.oo else ""),
             soal_latex,
         ),
         _buat_langkah(
@@ -550,9 +553,12 @@ def _langkah_pecahan_polinomial(
 
     langkah: List[Dict[str, str]] = [
         _buat_langkah(
-            "Tulis soal dan arah pendekatan",
-            f"Kita mencari limit pecahan ini saat {var} → {_format_batas(titik)[1]}. "
-            "Metode yang dipakai: bagi pembilang dan penyebut dengan pangkat tertinggi pada penyebut.",
+            "Identifikasi bentuk limit dan teknik yang dipakai",
+            f"Kita mencari limit fungsi rasional saat {var} → {_format_batas(titik)[1]}. "
+            "Teknik: perbandingan derajat pembilang dan penyebut beserta koefisien utamanya, "
+            f"dengan membagi keduanya dengan {_teks_expr(var**deg_den)}."
+            + (" Analisis tanda diperlukan karena arah pendekatan negatif tak hingga."
+               if titik == -sp.oo else ""),
             soal_latex,
         ),
         _buat_langkah(

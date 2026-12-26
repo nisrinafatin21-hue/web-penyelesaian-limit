@@ -280,6 +280,29 @@ class TestKasusKhusus(unittest.TestCase):
             any("argumen yang memicu osilasi" in l["judul"] for l in hasil["langkah"])
         )
 
+    def test_limit_aljabar_titik_hingga_pecahan_bertingkat(self) -> None:
+        ekspresi = "(-x + sqrt(x^2 + 6*x))/(-x/(x + 2) + (2*x + 1)/(x + 1))"
+        hasil = selesaikan_limit_trigonometri(ekspresi, titik_str="0", variabel_str="x")
+        self.assertTrue(hasil["berhasil"])
+        self.assertEqual(hasil["jenis"], "Limit Aljabar")
+        self.assertTrue(_samakan_hasil(hasil["hasil_teks"], "0"))
+        judul = [l["judul"] for l in hasil["langkah"]]
+        self.assertGreaterEqual(len(judul), 7)
+        self.assertEqual(judul[0], "Identifikasi bentuk limit")
+        self.assertEqual(judul[1], "Tentukan teknik yang dipakai")
+        self.assertIn("Samakan penyebut pecahan pada penyebut", judul)
+        self.assertIn("Sederhanakan pembilang hasil penggabungan", judul)
+        self.assertTrue(any("0 / 1 = 0" in l["penjelasan"] for l in hasil["langkah"]))
+
+    def test_limit_aljabar_titik_hingga_hasil_pecahan_tanpa_latex_bocor(self) -> None:
+        hasil = selesaikan_limit_trigonometri(
+            "(x + 1)/(2*x + 4)", titik_str="0", variabel_str="x"
+        )
+        self.assertTrue(hasil["berhasil"])
+        self.assertTrue(_samakan_hasil(hasil["hasil_teks"], "1/4"))
+        self.assertTrue(any("1/4" in l["penjelasan"] for l in hasil["langkah"]))
+        self.assertFalse(any("\\frac" in l["penjelasan"] for l in hasil["langkah"]))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
